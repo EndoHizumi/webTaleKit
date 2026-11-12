@@ -74,5 +74,14 @@ export function restoreSceneVariables(sceneFile: Record<string, any>, saved: Rec
     // 関数を同じ名前の値で上書きしない（シーンの作りが変わったセーブを読んだとき）
     if (typeof sceneFile[key] === 'function') continue
     sceneFile[key] = value
+    // export let の変数は、モジュールにも戻す（#230 の __wtkAssign があるシーンだけ）。
+    // 戻さないと、次の executeCode でモジュールの古い値に取り込み直されてしまう
+    if (typeof sceneFile.__wtkAssign === 'function') {
+      try {
+        sceneFile.__wtkAssign(key, value)
+      } catch {
+        // const などは sceneFile の値のまま
+      }
+    }
   }
 }
