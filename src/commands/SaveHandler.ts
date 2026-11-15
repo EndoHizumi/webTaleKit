@@ -19,6 +19,7 @@ export class SaveHandler implements CommandHandler {
         history: scenarioManager.getHistory ? [...scenarioManager.getHistory()] : [],
         // 選択肢で差し込まれた分岐（sub: true）を含む、今のシナリオ。currentIndex はこの配列の位置を指す
         scenario: JSON.parse(JSON.stringify(scenarioManager.getScenario() ?? [])),
+        backlog: scenarioManager.getBacklog ? scenarioManager.getBacklog() : [],
       },
       sceneConfig: core.sceneConfig,
       // シーン変数（<script> から export した値のうち、JSON にできるもの）
@@ -48,7 +49,7 @@ export class SaveHandler implements CommandHandler {
     core.store.set(`save_${slot}`, saveData)
 
     if (line.message !== false) {
-      await core.textHandler(`ゲームをセーブしました: ${name}`)
+      await core.textHandler({ content: [`ゲームをセーブしました: ${name}`], log: false })
     }
   }
 }
