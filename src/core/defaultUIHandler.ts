@@ -1,7 +1,8 @@
 import { EventBus } from '../utils/eventBus'
 import { Drawer } from './drawer'
-import { buildDialogPrompt, dialogActionLabel } from '../utils/dialogContent'
+import { buildDialogPrompt } from '../utils/dialogContent'
 import { bindUiActions } from './uiActions'
+import { renderAction } from './dialogActions'
 
 export class DefaultUIHandler {
   /**
@@ -189,7 +190,8 @@ export class DefaultUIHandler {
           if (!buttonContainer) return
           item.content.forEach((action: any) => {
             // action.label は書き換えない（開き直したとき、そのときの値で作り直すため）
-            const label = dialogActionLabel(action, expandVariable)
+            // image・note・badge・disabled（どれも {{…}} を展開）。無ければ今までどおり label の文字だけ
+            const view = renderAction(action, expandVariable)
             let button = buttonContainer.querySelector(
               `#dialog-button-${action.id}`,
             ) as HTMLButtonElement | null
@@ -200,8 +202,13 @@ export class DefaultUIHandler {
               button.classList.add('dialog-button')
               buttonContainer.appendChild(button)
             }
-            button.innerText = label
+            if (view.html !== null) button.innerHTML = view.html
+            else button.innerText = view.label
+            button.disabled = view.disabled
+            button.classList.toggle('is-disabled', view.disabled)
             button.addEventListener('click', () => {
+              // 選べないボタンは押しても閉じない
+              if (view.disabled) return
               // 選択されたアクションのシナリオを追加してダイアログを閉じる
               addScenario(action.content)
               result = action.id
