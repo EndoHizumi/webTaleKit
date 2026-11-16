@@ -22,6 +22,7 @@ export class Core {
     this.isAuto = false
     this.isNext = false
     this.isSkip = false
+    this.isClickWaiting = false
     this.onNextHandler = null
     this.sceneFile = {}
     this.sceneConfig = {}
@@ -50,7 +51,7 @@ export class Core {
     this.eventBus = new EventBus()
     // DefaultUIHandlerの登録（customUI: trueの場合はスキップ）
     if (!options.customUI) {
-      DefaultUIHandler.register(this.eventBus, this.drawer, this.gameContainer, this.engineConfig.resolution)
+      DefaultUIHandler.register(this.eventBus, this.drawer, this.gameContainer, () => this.engineConfig.resolution)
     }
   }
 
@@ -79,6 +80,13 @@ export class Core {
     this.commandRegistry.register(tagName, handler)
   }
 
+  // タグの前後に処理を足す公式API（組み込みタグを包むために、ハンドラを差し替えなくてよい）
+  //   const off = game.hookCommand('say', { before(cmd) { … }, after(cmd) { … } })
+  // after はタグの処理が例外で止まっても呼ばれる。<say> は中で <text> の処理を通るので、text のフックも呼ばれる
+  hookCommand(tagName, hook) {
+    return this.commandRegistry.hook(tagName, hook)
+  }
+
   // 全トリガーを解除する（<route>によるシーン遷移時に呼ばれる）
   clearAllTriggers() {
     if (this.triggerHandler) {
@@ -89,8 +97,8 @@ export class Core {
   async start(initScene) {
     try {
       // TODO: ブラウザ用のビルドの場合は、最初にクリックしてもらう
-      // titleタグの内容を書き換える
-      document.title = engineConfig.title
+      // titleタグの内容を書き換える（setConfig で渡したゲームの設定を使う）
+      document.title = this.engineConfig?.title ?? engineConfig.title
       // sceneファイルを読み込む
       await this.loadScene(initScene || 'title')
       // 画面を表示する
@@ -307,9 +315,13 @@ export class Core {
   }
 
   // クリック待ち処理
+  // 待っているあいだは isClickWaiting が true。入るときに clickWait:start、抜けるときに clickWait:end を出す
+  // （文字送りが終わってクリックを待っていることを、拡張が #waitCircle の見え方を調べずに知れるように）
   async clickWait() {
     this.drawer.setVisibility('#waitCircle', true)
-    return new Promise((resolve) => {
+    this.isClickWaiting = true
+    await this.eventBus.emit('clickWait:start')
+    await new Promise((resolve) => {
       const intervalId = setInterval(() => {
         if (this.isNext || this.isAuto || this.isSkip) {
           this.drawer.setVisibility('#waitCircle', false)
@@ -319,6 +331,8 @@ export class Core {
         }
       }, 500)
     })
+    this.isClickWaiting = false
+    await this.eventBus.emit('clickWait:end')
   }
 
   async sayHandler(line) {

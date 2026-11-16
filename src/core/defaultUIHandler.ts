@@ -11,14 +11,16 @@ export class DefaultUIHandler {
    * @param eventBus      - 共有EventBusインスタンス
    * @param drawer        - Drawerインスタンス（キャンバス・テキスト描画）
    * @param gameContainer - ゲームのルートコンテナ要素
-   * @param resolution    - キャンバス初期化に使用するエンジン解像度
+   * @param resolution    - キャンバス初期化に使用するエンジン解像度。関数を渡すと、画面を読み込むたびにその時の値を使う
+   *                         （Core は setConfig で設定を差し替えられるので、関数で渡す）
    */
   static register(
     eventBus: EventBus,
     drawer: Drawer,
     gameContainer: HTMLElement,
-    resolution: { width: number; height: number },
+    resolution: { width: number; height: number } | (() => { width: number; height: number }),
   ): void {
+    const currentResolution = () => (typeof resolution === 'function' ? resolution() : resolution)
     // 画面テンプレートの data-wtk-action ボタンの札を、今の状態に合わせ直す（input:bind で中身が入る）
     let syncUiActions = () => {}
 
@@ -66,9 +68,10 @@ export class DefaultUIHandler {
       const styleContent = styleElement ? styleElement.textContent : null
 
       if (!isDialog) {
-        // 既存のスタイルシートを削除する
-        const styleTags = Array.from(document.head.getElementsByTagName('style'))
-        styleTags.forEach((tag) => document.head.removeChild(tag))
+        // 前の画面テンプレートとダイアログのスタイルシートを削除する（エンジンが入れたものだけ。拡張やゲームが足した <style> は残す）
+        document.head
+          .querySelectorAll('style[data-wtk-screen-style], style[data-dialog-style]')
+          .forEach((tag) => document.head.removeChild(tag))
 
         gameContainer.tabIndex = 0
         gameContainer.style.outline = 'none'
@@ -76,13 +79,14 @@ export class DefaultUIHandler {
         gameContainer.innerHTML = mainDiv.innerHTML
 
         // キャンバスと各ビューの参照を初期化する
-        drawer.setScreen(gameContainer, resolution)
+        drawer.setScreen(gameContainer, currentResolution())
         // 入れ替わったテンプレートのボタンに、オート・スキップの状態を写す
         syncUiActions()
 
         // テンプレートのスタイルシートを適用する
         if (styleContent) {
           const styleEl = document.createElement('style')
+          styleEl.dataset.wtkScreenStyle = ''
           styleEl.textContent = styleContent
           document.head.appendChild(styleEl)
         }

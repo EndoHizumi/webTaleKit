@@ -127,7 +127,7 @@ export function installPadNav(options: PadNavOptions): { stop(): void } {
   const doc = container.ownerDocument
   const win = doc.defaultView as Window
   const layers = [...(options.layers || []), ...DEFAULT_LAYERS]
-  // 印の見た目。画面テンプレートの読み込みで <head> が作り直されることがあるので、使うときに足す
+  // 印の見た目。使うときに一度だけ足す
   const ensureStyle = () => {
     if (doc.getElementById('wtk-pad-style')) return
     const st = doc.createElement('style')
