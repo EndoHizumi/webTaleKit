@@ -82,6 +82,14 @@
 </action>
 ```
 
+`if` を付けた `<action>` は、条件が `false` のときボタンを出しません（`<choice>` の `<item if>` と同じ）。条件はダイアログを開くたびに評価し直します。`disabled` は「見せるが押せない」、`if` は「見せない」です。
+
+```html
+<action id="inn" label="宿の酒場に行く" if="fallen">
+  <route to="inn" />
+</action>
+```
+
 `prompt` と `label` の `{{式}}` は、ダイアログを開くたびに展開し直します（`jump` などで同じダイアログを開き直すと、そのときの値で表示されます）。
 
 ```html
