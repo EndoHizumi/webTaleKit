@@ -1,4 +1,5 @@
 import { CommandHandler, ExecutionContext, ScenarioCommand } from '../core/CommandRegistry'
+import { expandContent } from '../utils/expandContent'
 import { toPlainText } from '../utils/plainText'
 
 export class TextHandler implements CommandHandler {
@@ -19,22 +20,27 @@ export class TextHandler implements CommandHandler {
     await eventBus.emit('text:clear')
 
     // 話者名も、本文と同じように {{…}} を展開する（<say name="{{heroName()}}"> のような書き方のため）
-    const speaker = core.expandVariable(scenarioObject.name || '')
+    const speaker = core.expandVariable?.(scenarioObject.name || '') ?? (scenarioObject.name || '')
+
+    // {{…}} は、ここで一度だけ展開する。表示とログ（読み返し）で、同じ写しを使うため。
+    // 別々に展開すると、1 行につき中の関数が 2 回呼ばれる（副作用のある関数だと、二重に効く）
+    const content = expandContent(scenarioObject.content, core.expandVariable?.bind(core))
 
     // ログ（読み返し）：地の文も台詞も、出し始める前に名前つきで残す（文字送りの途中やクリック待ちで読み返しを開いても、今の文が入るように）。エンジン自身の案内（log: false）は残さない
     if (scenarioObject.log !== false && scenarioManager.addBacklog) {
       scenarioManager.addBacklog({
         name: speaker,
-        text: toPlainText(scenarioObject.content, core.expandVariable?.bind(core)),
+        text: toPlainText(content),
       })
     }
 
     // text:showイベントを発行してテキスト表示をDefaultUIHandlerに委譲する
+    // content は展開済みなので、UI 側では展開しない（差し替えた UI ハンドラのために、同じ形の関数は渡す）
     await eventBus.emit('text:show', {
       name: speaker,
-      content: scenarioObject.content,
+      content,
       speed: core.isSkip ? 1 : scenarioObject.speed || 25,
-      expandVariable: core.expandVariable.bind(core),
+      expandVariable: (text: any) => text,
       waitFn: core.waitHandler.bind(core),
     })
 
