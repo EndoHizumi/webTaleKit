@@ -1,0 +1,20 @@
+# a short walk through the sample (for wtk-fb --script)
+shot 01_start
+next
+shot 02_hello
+next
+next
+shot 03_choice
+choose 1
+shot 04_chat
+say 東京タワーってどこにあるの？
+shot 05_answer
+say 12×34は？
+shot 06_calc
+say ゼルポニア王国について教えて
+shot 07_notfound
+say またね
+shot 08_after
+next
+next
+shot 09_end

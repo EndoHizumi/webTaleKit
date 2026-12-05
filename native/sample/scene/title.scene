@@ -1,0 +1,29 @@
+<scene>
+  <scenario>
+    <show name="robot" src="./src/resource/chara/robot.png" x="1060" y="40" />
+    <say name="brain-ai">こんばんは。このパソコンの中だけで動いている、小さなAIです。</say>
+    <say name="brain-ai">ネットにもGPUにもつながっていません。<br/>辞書を引いたり、計算したりしながらお話しします。</say>
+    <choice prompt="どうする？">
+      <item label="おしゃべりする">
+        <chat name="brain-ai" target="robot"
+              normal="./src/resource/chara/robot.png" think="./src/resource/chara/robot_think.png"
+              happy="./src/resource/chara/robot_happy.png" sorry="./src/resource/chara/robot_sorry.png"
+              greet="なんでも聞いてね。「またね」と打つと終わります。" exit="またね"
+              examples="こんにちは|あなたは誰？|何ができるの？|東京タワーってどこにあるの？|12×34は？|今何時？|ネコについて教えて|牛乳を買うってメモして|疲れたー" />
+        <say name="brain-ai">おしゃべりしてくれて、ありがとう。</say>
+      </item>
+      <item label="今日はやめておく">
+        <say name="brain-ai">そっか。またいつでも声をかけてね。</say>
+      </item>
+    </choice>
+    <say name="brain-ai">それじゃあ、またね。</say>
+  </scenario>
+
+  <script>
+    export const sceneConfig = {
+      name: "title",
+      background: "./src/resource/bg/night.png",
+      template: "",
+    }
+  </script>
+</scene>

@@ -1,0 +1,8 @@
+# build outputs (native/build.sh)
+dist/
+fb/wtk-fb
+fb/wtk-fb-i686
+fb/quickjs/
+sample/src/js/
+sample/save.json
+*.ppm
