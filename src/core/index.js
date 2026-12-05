@@ -21,7 +21,12 @@ export class Core {
     this.sceneConfig = {}
     this.engineConfig = engineConfig
     // ホスト環境（ブラウザ / フレームバッファなど）への依存はplatform経由にする（既定はブラウザ）
-    this.platform = resolvePlatform(options.platform)
+    this.platform = resolvePlatform({
+      // ブラウザ向けの動的importはバンドラが従来どおり解釈できるよう、ここに置く
+      importScene: (name) => import(/* webpackChunkName: "[request]" */ `/src/js/${name}.js`),
+      loadResourceConfig: () => import(/* webpackIgnore: true */ '/src/resource/config.js'), //  webpackIgnoreでバンドルを無視する
+      ...options.platform,
+    })
     // CommandRegistryの初期化（タグ→ハンドラのマッピングを登録制で管理する）
     this.commandRegistry = new CommandRegistry()
     const builtinHandlers = registerBuiltinCommands(this.commandRegistry)
@@ -109,13 +114,15 @@ export class Core {
       })
 
       await this.textHandler('タップでスタート')
-      // BGMを再生する
-      await this.soundHandler({
-        mode: 'bgm',
-        src: this.sceneConfig.bgm,
-        loop: true,
-        play: true,
-      })
+      // BGMを再生する（sceneConfig.bgmが無いシーンでは何もしない）
+      if (this.sceneConfig.bgm) {
+        await this.soundHandler({
+          mode: 'bgm',
+          src: this.sceneConfig.bgm,
+          loop: true,
+          play: true,
+        })
+      }
       // シナリオを実行する
       while (this.scenarioManager.hasNext()) {
         await this.runScenario()

@@ -58,7 +58,9 @@ export const browserPlatform: Platform = {
     width: core.gameContainer.clientWidth,
     height: core.gameContainer.clientHeight,
   }),
-  importScene: (name) => import(/* webpackChunkName: "[request]" */ `/src/js/${name}.js`),
+  // Dynamic imports stay in core/index.js so that bundlers see them exactly as before
+  // (webpackChunkName / webpackIgnore); see browserImports there.
+  importScene: (name) => Promise.reject(new Error(`platform.importScene is not set (scene: ${name})`)),
   resourceExists: async (url) => {
     try {
       const response = await fetch(url, { method: 'HEAD' })
@@ -70,10 +72,7 @@ export const browserPlatform: Platform = {
   loadImage: (src) => new ImageObject().setImageAsync(src),
   createSound: () => new SoundObject(),
   createStore: () => generateStore(),
-  loadResourceConfig: () => {
-    const path = '/src/resource/config.js'
-    return import(/* webpackIgnore: true */ path)
-  },
+  loadResourceConfig: () => Promise.resolve({}),
   setTitle: (title) => {
     if (isBrowser) document.title = title
   },

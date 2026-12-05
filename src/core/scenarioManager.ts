@@ -13,7 +13,8 @@ export class ScenarioManager {
   private saveDataList: any
   private progress: any
   private ctx: any
-  private background: ImageObject = new ImageObject()
+  // 生成はsetBackgroundまで遅らせる（DOMの無い環境でもScenarioManagerを作れるように）
+  private background: ImageObject | null = null
   private scenarioData: any
 
   constructor () {
@@ -124,7 +125,7 @@ export class ScenarioManager {
    this.background = image
   }
 
-  getBackground():ImageObject{
+  getBackground():ImageObject | null{
     return this.background;
   }
 }
