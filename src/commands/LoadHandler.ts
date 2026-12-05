@@ -36,10 +36,7 @@ export class LoadHandler implements CommandHandler {
       const background = await new ImageObject().setImageAsync(saveData.backgroundImage)
       core.displayedImages['background'] = {
         image: background,
-        size: {
-          width: core.gameContainer.clientWidth,
-          height: core.gameContainer.clientHeight,
-        },
+        size: core.getScreenSize(),
       }
     }
 

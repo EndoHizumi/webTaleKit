@@ -41,6 +41,8 @@ export interface CoreFacade {
   bgm: any
   store: any
   gameContainer: HTMLElement
+  /** ゲーム画面の大きさ（platform経由。DOMの無い環境でも使える） */
+  getScreenSize(): { width: number; height: number }
   domElementHandler: DomElementHandler
   isAuto: boolean
   isNext: boolean

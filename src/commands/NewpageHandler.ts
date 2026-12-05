@@ -6,10 +6,7 @@ export class NewpageHandler implements CommandHandler {
     core.displayedImages = {
       background: {
         image: core.getBackground(),
-        size: {
-          width: core.gameContainer.clientWidth,
-          height: core.gameContainer.clientHeight,
-        },
+        size: core.getScreenSize(),
       },
     }
     drawer.clear()

@@ -1,13 +1,9 @@
-import { Drawer } from './drawer'
 import { ScenarioManager } from './scenarioManager'
-import { ImageObject } from '../resource/ImageObject'
 import { ResourceManager } from './resourceManager'
-import { SoundObject } from '../resource/soundObject'
 import engineConfig from '../../engineConfig.json'
 import { sleep } from '../utils/waitUtil'
-import { generateStore } from '../utils/store'
 import { EventBus } from '../utils/eventBus'
-import { DefaultUIHandler } from './defaultUIHandler'
+import { resolvePlatform } from './platform'
 import { DomElementHandler } from './domElementHandler'
 import { logError } from '../utils/logger'
 import { CommandRegistry } from './CommandRegistry'
@@ -24,31 +20,33 @@ export class Core {
     this.sceneFile = {}
     this.sceneConfig = {}
     this.engineConfig = engineConfig
+    // ホスト環境（ブラウザ / フレームバッファなど）への依存はplatform経由にする（既定はブラウザ）
+    this.platform = resolvePlatform(options.platform)
     // CommandRegistryの初期化（タグ→ハンドラのマッピングを登録制で管理する）
     this.commandRegistry = new CommandRegistry()
     const builtinHandlers = registerBuiltinCommands(this.commandRegistry)
     // triggerハンドラはシーン遷移時の全解除のために参照を保持する
     this.triggerHandler = builtinHandlers.trigger
     // gameContainerの初期化（HTMLのgameContainerを取得する）
-    this.gameContainer = document.getElementById('gameContainer')
+    this.gameContainer = this.platform.getGameContainer()
     // Drawerの初期化（canvasタグのサイズを設定する)
-    this.drawer = new Drawer(this.gameContainer)
+    this.drawer = this.platform.createDrawer(this.gameContainer)
     // ScenarioManagerの初期化（変数の初期値設定）
     this.scenarioManager = new ScenarioManager()
     // DomElementHandlerの初期化
     this.domElementHandler = new DomElementHandler(this.gameContainer, (content) => this.scenarioManager.addScenario(content))
     // ResourceManagerの初期化（引数にconfigを渡して、リソース管理配列を作る）
-    this.resourceManager = new ResourceManager(import(/* webpackIgnore: true */ '/src/resource/config.js')) //  webpackIgnoreでバンドルを無視する
+    this.resourceManager = new ResourceManager(this.platform.loadResourceConfig())
     this.displayedImages = {}
     this.tempImages = {}
     this.usedSounds = {}
     // ストレージの初期化
-    this.store = generateStore()
+    this.store = this.platform.createStore()
     // EventBusの初期化
     this.eventBus = new EventBus()
     // DefaultUIHandlerの登録（customUI: trueの場合はスキップ）
     if (!options.customUI) {
-      DefaultUIHandler.register(this.eventBus, this.drawer, this.gameContainer, this.engineConfig.resolution)
+      this.platform.registerUI(this.eventBus, this.drawer, this.gameContainer, this.engineConfig.resolution, this)
     }
   }
 
@@ -88,7 +86,7 @@ export class Core {
     try {
       // TODO: ブラウザ用のビルドの場合は、最初にクリックしてもらう
       // titleタグの内容を書き換える
-      document.title = engineConfig.title
+      this.platform.setTitle(engineConfig.title)
       // sceneファイルを読み込む
       await this.loadScene(initScene || 'title')
       // 画面を表示する
@@ -126,7 +124,7 @@ export class Core {
       // エラーをログに記録（スタックトレース付き）
       await logError(error, 'Error in runScenario')
       // エラーをアラートで表示
-      alert(`システムエラーが発生しました。\n詳細はコンソールで確認してください。:\n${error.message}`)
+      this.platform.alert(`システムエラーが発生しました。\n詳細はコンソールで確認してください。:\n${error.message}`)
       throw error
     }
   }
@@ -134,7 +132,7 @@ export class Core {
   async loadScene(sceneFileName) {
     // sceneファイルを読み込む
     // ESモジュールの名前空間オブジェクトは外部から書き込み不可なため、プレーンオブジェクトにコピーする
-    const moduleNamespace = await import(/* webpackChunkName: "[request]" */ `/src/js/${sceneFileName}.js`)
+    const moduleNamespace = await this.platform.importScene(sceneFileName)
     this.sceneFile = { ...moduleNamespace }
     // sceneファイルの初期化処理を実行
     if (this.sceneFile.init) {
@@ -147,12 +145,12 @@ export class Core {
 
   // ファイルの存在確認を行う関数
   async checkResourceExists(url) {
-    try {
-      const response = await fetch(url, { method: 'HEAD' })
-      return response.ok
-    } catch (error) {
-      return false
-    }
+    return this.platform.resourceExists(url)
+  }
+
+  // ゲーム画面の大きさ（背景レイヤーの大きさ）
+  getScreenSize() {
+    return this.platform.getScreenSize(this)
   }
 
   async loadScreen(sceneConfig, options = {}) {
@@ -189,13 +187,10 @@ export class Core {
         throw new Error(`Background image not found: ${sceneConfig.background}`)
       } else {
         // 背景画像を表示する
-        const background = await new ImageObject().setImageAsync(sceneConfig.background)
+        const background = await this.platform.loadImage(sceneConfig.background)
         this.displayedImages['background'] = {
           image: background,
-          size: {
-            width: this.gameContainer.clientWidth,
-            height: this.gameContainer.clientHeight,
-          },
+          size: this.getScreenSize(),
         }
       }
       this.drawer.show(this.displayedImages)
@@ -333,7 +328,7 @@ export class Core {
     if (Object.hasOwn(this.displayedImages, name) && this.displayedImages[name].image) {
       image = this.displayedImages[name].image
     } else {
-      image = await new ImageObject().setImageAsync(line.src)
+      image = await this.platform.loadImage(line.src)
     }
     return image
   }
@@ -357,10 +352,10 @@ export class Core {
     // 既にインスタンスがある場合は、それを使う
     if (Object.hasOwn(this.usedSounds, name)) {
       const targetResource = this.usedSounds[name]
-      const soundObject = targetResource ? targetResource.audio : new SoundObject()
+      const soundObject = targetResource ? targetResource.audio : this.platform.createSound()
       resource = await soundObject.setAudioAsync(soundObjectPath)
     } else {
-      resource = await new SoundObject().setAudioAsync(soundObjectPath)
+      resource = await this.platform.createSound().setAudioAsync(soundObjectPath)
     }
     return resource
   }
