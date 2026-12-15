@@ -1,4 +1,4 @@
-import { pickSpatial, pickWrap, padDir, DirRepeat, REPEAT_DELAY, REPEAT_EVERY } from './padNav'
+import { pickSpatial, pickWrap, padDir, DirRepeat, REPEAT_DELAY, REPEAT_EVERY, heldKeys, installPadNav } from './padNav'
 
 const r = (left: number, top: number, width = 100, height = 40) => ({ left, top, width, height })
 
@@ -89,5 +89,77 @@ describe('DirRepeat（長押し）', () => {
     rep.update('down', 0)
     expect(rep.update(null, 10)).toBeNull()
     expect(rep.update('right', 20)).toBe('right')
+  })
+})
+
+describe('押したままのキーを離す（パッドが抜けたとき・stop のとき）', () => {
+  test('heldKeys：RB を押していれば Control、押していなければ無し', () => {
+    const btn = (i: number) => Object.assign([] as boolean[], { [i]: true })
+    expect(heldKeys(btn(5))).toEqual(['Control'])
+    expect(heldKeys(btn(0))).toEqual([])
+    expect(heldKeys([])).toEqual([])
+  })
+
+  // DOM の無い環境なので、installPadNav が触る所だけの代わりを置く
+  const setup = () => {
+    ;(globalThis as any).KeyboardEvent = class {
+      constructor(public type: string, public init: any) {}
+    }
+    const sent: string[] = []
+    let frame: (() => void) | null = null
+    let pads: any[] = []
+    const win: any = {
+      navigator: { getGamepads: () => pads },
+      requestAnimationFrame: (cb: () => void) => ((frame = cb), 1),
+      cancelAnimationFrame: () => (frame = null),
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      performance: { now: () => 0 },
+    }
+    const doc: any = { defaultView: win, activeElement: null, body: {}, addEventListener: () => {}, removeEventListener: () => {} }
+    const container: any = {
+      ownerDocument: doc,
+      contains: () => false,
+      dispatchEvent: (e: any) => sent.push(`${e.type}:${e.init.key}`),
+    }
+    const pad = (...pressed: number[]) => ({
+      connected: true,
+      axes: [0, 0],
+      buttons: Array.from({ length: 16 }, (_, i) => ({ pressed: pressed.includes(i) })),
+    })
+    const step = () => {
+      const f = frame
+      frame = null
+      f?.()
+    }
+    return { sent, win, container, pad, step, setPads: (p: any[]) => (pads = p), running: () => frame !== null }
+  }
+
+  test('RB を押したままパッドが抜けたら、Control を離す', () => {
+    const t = setup()
+    installPadNav({ container: t.container })
+    t.setPads([t.pad(5)])
+    t.step()
+    expect(t.sent).toEqual(['keydown:Control'])
+    t.setPads([]) // 抜けた
+    t.step()
+    expect(t.sent).toEqual(['keydown:Control', 'keyup:Control'])
+    expect(t.running()).toBe(false)
+  })
+
+  test('RB を押したまま stop() しても、Control を離す。押していなければ何も送らない', () => {
+    const t = setup()
+    const nav = installPadNav({ container: t.container })
+    t.setPads([t.pad(5)])
+    t.step()
+    nav.stop()
+    expect(t.sent).toEqual(['keydown:Control', 'keyup:Control'])
+
+    const u = setup()
+    const nav2 = installPadNav({ container: u.container })
+    u.setPads([u.pad()])
+    u.step()
+    nav2.stop()
+    expect(u.sent).toEqual([])
   })
 })

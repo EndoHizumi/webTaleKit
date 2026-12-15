@@ -89,6 +89,15 @@ export function padDir(buttons: boolean[], axes: number[]): Dir | null {
   return Math.abs(x) > Math.abs(y) ? (x > 0 ? 'right' : 'left') : y > 0 ? 'down' : 'up'
 }
 
+/**
+ * 押したままになっているキー（keydown を送ったきり、keyup を送っていないもの）。
+ * パッドが抜けたときや stop() のときに、これらの keyup を送って離す。
+ * 今は RB（Control＝押している間スキップ）だけ。離さないと、スキップが入ったままになる
+ */
+export function heldKeys(prev: boolean[]): string[] {
+  return prev[PAD.RB] ? ['Control'] : []
+}
+
 /** 向きの長押し：押した瞬間に 1 回、REPEAT_DELAY 後から REPEAT_EVERY ごとに 1 回ずつ返す */
 export class DirRepeat {
   private dir: Dir | null = null
@@ -254,10 +263,20 @@ export function installPadNav(options: PadNavOptions): { stop(): void } {
   const repeat = new DirRepeat()
   let prev: boolean[] = []
   let raf = 0
+  /** 押したままのキーを離し、押し具合の記録を空にする */
+  const release = () => {
+    for (const k of heldKeys(prev)) key('keyup', k)
+    prev = []
+    repeat.update(null, 0)
+  }
   const poll = () => {
     raf = 0
     const pads = (win.navigator.getGamepads?.() || []).filter((p): p is Gamepad => !!p && p.connected)
-    if (!pads.length) return
+    if (!pads.length) {
+      // パッドが抜けた：押したままのキーを離して、読むのをやめる（つなぎ直せば onConnect からまた始まる）
+      release()
+      return
+    }
     // つないだパッドが複数あれば、どれで押してもよい
     const buttons: boolean[] = []
     for (const p of pads) p.buttons.forEach((b, i) => (buttons[i] = buttons[i] || b.pressed))
@@ -291,6 +310,9 @@ export function installPadNav(options: PadNavOptions): { stop(): void } {
       doc.removeEventListener('pointerdown', onPointer, true)
       win.removeEventListener('gamepadconnected', onConnect)
       if (raf) win.cancelAnimationFrame(raf)
+      raf = 0
+      // RB を押したまま止めたときに、スキップが入ったままにならないように
+      release()
     },
   }
 }
