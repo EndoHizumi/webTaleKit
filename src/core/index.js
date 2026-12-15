@@ -5,6 +5,7 @@ import { ResourceManager } from './resourceManager'
 import { SoundObject } from '../resource/soundObject'
 import engineConfig from '../../engineConfig.json'
 import { sleep } from '../utils/waitUtil'
+import { mergeSceneConfig } from '../utils/sceneConfig'
 import { generateStore } from '../utils/store'
 import { listSaveSlots, summarizeSave } from '../utils/saveSlots'
 import { EventBus } from '../utils/eventBus'
@@ -163,7 +164,7 @@ export class Core {
     }
     // シナリオの進行状況を初期化
     this.scenarioManager.setScenario(this.sceneFile.scenario, sceneFileName)
-    this.sceneConfig = { ...this.sceneConfig, ...this.sceneFile.sceneConfig }
+    this.sceneConfig = mergeSceneConfig(this.sceneConfig, this.sceneFile.sceneConfig)
   }
 
   // ファイルの存在確認を行う関数
