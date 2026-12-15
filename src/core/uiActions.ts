@@ -54,6 +54,16 @@ const DEFAULT_STYLE = `
 :where(.wtk-backlog-name){font-weight:bold;opacity:.85}
 :where(.wtk-backlog-close){align-self:center;margin-top:10px;padding:6px 24px;cursor:pointer}`
 
+/**
+ * そのキー操作が、data-wtk-action のボタンを押すためのものか。
+ * Tab でボタンに合わせて Enter を押すと、ブラウザがボタンの click を出す。同じ Enter の keydown は
+ * ゲームコンテナにも届くので、文を進める側はこれが true のとき何もしない（ボタンが働き、文も 1 つ進む、を防ぐ）。
+ * スクリプトが送ったキー（isTrusted が false。padNav の A ボタンなど）はブラウザが click を出さないので、対象にしない
+ */
+export function isActionKey(e: { isTrusted?: boolean; target?: any }): boolean {
+  return !!e.isTrusted && !!e.target?.closest?.('[data-wtk-action]')
+}
+
 /** オート・スキップのボタンの札を、今の状態に合わせる */
 export function syncActionButtons(container: ParentNode, state: { auto: boolean; skip: boolean }): void {
   for (const [action, on] of [['auto', state.auto], ['skip', state.skip]] as const) {
@@ -168,7 +178,13 @@ export function bindUiActions(container: HTMLElement, host: UiActionHost, signal
     if (!UI_ACTIONS.includes(action)) return
     // 文を進めるクリック（ゲームコンテナの bubble）に届かせない
     e.stopPropagation()
-    if (e.type === 'click') run(action)
+    if (e.type === 'click') {
+      run(action)
+      // マウス・タッチで押したときは、フォーカスをゲームへ戻す（ボタンに残ると、次の Enter が文を進めずボタンを押し直す）。
+      // キーボードで押したとき（detail が 0）は、続けて押せるようボタンに残す
+      // （ログは開いた窓がフォーカスを持つので、触らない）
+      if ((e as any).detail > 0 && action !== 'log') container.focus?.()
+    }
   }
   for (const t of ['click', 'pointerdown', 'mousedown', 'touchstart']) {
     container.addEventListener(t, onPress, { capture: true, signal } as any)

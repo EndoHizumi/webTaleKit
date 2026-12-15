@@ -1,7 +1,7 @@
 import { EventBus } from '../utils/eventBus'
 import { Drawer } from './drawer'
 import { buildDialogPrompt } from '../utils/dialogContent'
-import { bindUiActions } from './uiActions'
+import { bindUiActions, isActionKey } from './uiActions'
 import { renderAction } from './dialogActions'
 
 import { loadTemplate, loadTemplateOrEmpty } from './templateLoader'
@@ -260,6 +260,8 @@ export class DefaultUIHandler {
         'keydown',
         (e: KeyboardEvent) => {
           if (e.key === 'Enter') {
+            // メニューのボタンの上で押した Enter は、そのボタンを押すだけ（文は進めない）
+            if (isActionKey(e)) return
             onNext()
           } else if (e.key === 'Control') {
             toggleSkip()

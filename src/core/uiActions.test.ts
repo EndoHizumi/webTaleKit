@@ -1,4 +1,4 @@
-import { bindUiActions, renderBacklogHtml, syncActionButtons } from './uiActions'
+import { bindUiActions, renderBacklogHtml, syncActionButtons, isActionKey } from './uiActions'
 
 // ---- テスト用の小さな DOM（このテストで使うセレクタだけを解釈する） ----
 type Listener = { fn: (e: any) => void; capture: boolean }
@@ -110,11 +110,11 @@ class FakeEl {
   }
 }
 // capture（外→内）と bubble（内→外）の順で呼ぶ。stopPropagation でそこから先には届かない
-function dispatch(target: FakeEl, type: string) {
+function dispatch(target: FakeEl, type: string, extra: Record<string, any> = {}) {
   const path: FakeEl[] = []
   for (let n: FakeEl | null = target; n; n = n.parent) path.unshift(n)
   let stopped = false
-  const e = { type, target, stopPropagation: () => (stopped = true), preventDefault: () => {} }
+  const e = { type, target, ...extra, stopPropagation: () => (stopped = true), preventDefault: () => {} }
   for (const n of path) {
     for (const l of [...(n.listeners[type] || [])]) if (l.capture) l.fn(e)
     if (stopped) return
@@ -260,5 +260,29 @@ describe('renderBacklogHtml / syncActionButtons', () => {
     const h = root.append(new FakeEl({ attrs: { 'data-wtk-action': 'hide' } }))
     syncActionButtons(root as any, { auto: true, skip: true })
     expect(h.classList.contains('is-active')).toBe(false)
+  })
+})
+
+describe('ボタンの上の Enter とフォーカス', () => {
+  test('isActionKey：本物のキー操作で、data-wtk-action のボタン（とその中身）の上のときだけ true', () => {
+    const t = setup()
+    const inner = t.auto.append(new FakeEl())
+    expect(isActionKey({ isTrusted: true, target: t.auto })).toBe(true)
+    expect(isActionKey({ isTrusted: true, target: inner })).toBe(true)
+    expect(isActionKey({ isTrusted: true, target: t.msg })).toBe(false)
+    // スクリプトが送ったキー（padNav の A ボタン）は、ブラウザがボタンを押さないので対象にしない
+    expect(isActionKey({ isTrusted: false, target: t.auto })).toBe(false)
+    expect(isActionKey({ isTrusted: true, target: null })).toBe(false)
+  })
+
+  test('マウスで押したら、フォーカスをゲームへ戻す。キーボードで押したとき（detail が 0）は戻さない', () => {
+    const t = setup()
+    const focus = jest.fn()
+    ;(t.container as any).focus = focus
+    dispatch(t.auto, 'click', { detail: 1 })
+    expect(focus).toHaveBeenCalledTimes(1)
+    dispatch(t.auto, 'click', { detail: 0 })
+    expect(focus).toHaveBeenCalledTimes(1)
+    expect(t.state.auto).toBe(false) // 2 回押したので元に戻っている
   })
 })
