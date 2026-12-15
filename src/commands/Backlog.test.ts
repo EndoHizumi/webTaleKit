@@ -90,4 +90,12 @@ describe('toPlainText', () => {
     expect(toPlainText(['a', { content: ['b', { content: ['c'] }] }, null], expand)).toBe('abc')
     expect(toPlainText(['{{boom}}'], expand)).toBe('{{boom}}')
   })
+
+  test('<br>（変換後は { type: "br" } という要素）は改行にする。前後の文をつなげない', () => {
+    expect(toPlainText(['一行目', { type: 'br' }, '二行目'])).toBe('一行目\n二行目')
+    // 飾りの要素の中にあっても同じ
+    expect(toPlainText([{ type: 'color', content: ['赤', { type: 'br' }, '字'] }])).toBe('赤\n字')
+    // 文字列の中に書いた <br> は今までどおり
+    expect(toPlainText(['a<br>b'])).toBe('a\nb')
+  })
 })
