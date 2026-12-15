@@ -303,20 +303,34 @@ export class Core {
     }
 
     if (typeof line.wait === 'number') {
-      if (line.wait > 0 || this.isAuto) {
-        const waitTime = line.wait || 1500
+      if (line.wait > 0) {
         // 指定された時間だけ待機
-        await sleep(waitTime)
+        await sleep(line.wait)
+      } else if (this.isAuto) {
+        await this.autoWait(1500)
       }
     } else {
       if (this.isAuto) {
-        // オートモードが有効な場合はデフォルト時間後に自動進行する
-        await sleep(1500)
+        // オートモードが有効な場合はデフォルト時間後に自動進行する。
+        // 待っているあいだにオートが切れたら（ログ・隠す・オートのボタン）、進めずにクリック待ちへ移る。
+        // ログや隠すを閉じてオートが戻れば、クリック待ちはそこで抜ける
+        if (!(await this.autoWait(1500))) await this.clickWait()
       } else {
         // 改行ごとに入力待ち
         await this.clickWait()
       }
     }
+  }
+
+  // オートの待ち。ms 経つかスキップが入ったら true、途中でオートが切れたら false。
+  // ひとつの長い sleep だと、待ち始めたあとにオートを切っても時間が来れば進んでしまうので、細かく刻んで見直す
+  async autoWait(ms, step = 50) {
+    for (let left = ms; left > 0; left -= step) {
+      await sleep(Math.min(step, left))
+      if (this.isSkip) return true
+      if (!this.isAuto) return false
+    }
+    return true
   }
 
   // クリック待ち処理
