@@ -213,3 +213,18 @@ describe('選択肢の欄のクリック', () => {
     await expect(result).resolves.toEqual({ selectId: 1, onSelect: ['B'] })
   })
 })
+
+describe('drawName（話者名）', () => {
+  test('文字として入れる。タグを含む値でも HTML として解釈させない', () => {
+    const drawer = Object.create(Drawer.prototype) as any
+    const html = jest.fn()
+    const nameView: any = { textContent: '' }
+    Object.defineProperty(nameView, 'innerHTML', { set: html })
+    drawer.nameView = nameView
+    drawer.drawName('<img src=x onerror=alert(1)>')
+    expect(nameView.textContent).toBe('<img src=x onerror=alert(1)>')
+    expect(html).not.toHaveBeenCalled()
+    drawer.drawName(undefined)
+    expect(nameView.textContent).toBe('')
+  })
+})

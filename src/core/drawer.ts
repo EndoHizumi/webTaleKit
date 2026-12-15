@@ -86,8 +86,10 @@ export class Drawer {
     this.fadeCanvas.height = resolution.height
   }
 
+  // 話者名は文字として入れる（HTML として解釈しない）。
+  // <say name="{{…}}"> で変数の値が入るので、プレイヤーが入力した名前や外から取ってきた文字がタグとして働かないように
   drawName(name: string) {
-    this.nameView.innerHTML = name
+    this.nameView.textContent = name ?? ''
   }
 
   async drawText(text: string, wait: number, containerElement?: HTMLElement) {
