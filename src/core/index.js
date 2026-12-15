@@ -13,7 +13,7 @@ import { DomElementHandler } from './domElementHandler'
 import { logError } from '../utils/logger'
 import { CommandRegistry } from './CommandRegistry'
 import { registerBuiltinCommands } from '../commands'
-import { createSceneBinding, pullSceneVariables, pushSceneVariables } from './sceneBinding'
+import { createSceneBinding, pullSceneVariables, pushSceneVariables, assignSceneVariable } from './sceneBinding'
 
 export class Core {
   constructor(options = {}) {
@@ -461,7 +461,8 @@ export class Core {
     const findContent = (type) => line.content.filter((content) => content.type === type)[0]?.content || []
     try {
       const response = await fetch(url, fetchOptions)
-      this.sceneFile.res = await response.json().catch(() => null)
+      // sceneFile にだけ書くと、シーンが export let res を持つとき、次の取り込みで元の値に戻ってしまう
+      assignSceneVariable(this.sceneBinding, this.sceneFile, 'res', await response.json().catch(() => null))
       if (response.ok) {
         line.then = findContent('then')
       } else {
@@ -470,7 +471,7 @@ export class Core {
     } catch (error) {
       // ネットワークエラー(オフライン・CORS拒否など)もerrorタグで扱う
       console.error(`HTTP request failed: ${url}`, error)
-      this.sceneFile.res = { error: error.message }
+      assignSceneVariable(this.sceneBinding, this.sceneFile, 'res', { error: error.message })
       line.error = findContent('error')
     }
     if (line.content) {

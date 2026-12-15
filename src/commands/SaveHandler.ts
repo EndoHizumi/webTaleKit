@@ -1,5 +1,6 @@
 import { CommandHandler, ExecutionContext, ScenarioCommand } from '../core/CommandRegistry'
 import { captureSceneVariables } from '../utils/sceneVariables'
+import { pullSceneVariables } from '../core/sceneBinding'
 import { resolveSaveSummary } from '../utils/saveSlots'
 
 export class SaveHandler implements CommandHandler {
@@ -8,6 +9,10 @@ export class SaveHandler implements CommandHandler {
     const line: any = command
     const slot = line.slot || 'auto'
     const name = line.name || `セーブ${slot}`
+
+    // init() やボタンのコールバックなど、<script> の関数が変えたモジュールの変数を先に取り込む。
+    // 取り込まないと、次に {{…}} や if を通るまでの古い値がセーブに入る
+    if (core.sceneBinding && core.sceneFile) pullSceneVariables(core.sceneBinding, core.sceneFile)
 
     const saveData = {
       slot: slot,

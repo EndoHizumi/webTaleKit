@@ -34,6 +34,8 @@ export interface CoreFacade {
   // エンジン状態（StateManager導入までの暫定アクセス）
   engineConfig: any
   sceneFile: any
+  /** タグとシーンのモジュールで変数をそろえるための対応表（src/core/sceneBinding.ts）。古い作りのコアには無い */
+  sceneBinding?: any
   sceneConfig: any
   displayedImages: Record<string, any>
   tempImages: Record<string, any>

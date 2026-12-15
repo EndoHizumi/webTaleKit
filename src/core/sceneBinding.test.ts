@@ -1,4 +1,4 @@
-import { createSceneBinding, pullSceneVariables, pushSceneVariables } from './sceneBinding'
+import { createSceneBinding, pullSceneVariables, pushSceneVariables, assignSceneVariable } from './sceneBinding'
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const { SCENE_ASSIGN_SOURCE } = require('../../parser/sceneAccessor.js')
 
@@ -89,5 +89,65 @@ describe('タグとスクリプトの関数で、同じ変数の値が見える�
     const sceneFile: any = { ...mod, 'a-b': 1 }
     pushSceneVariables(binding, sceneFile, { 'a-b': 0 })
     expect(mod.hp).toBe(40)
+  })
+})
+
+describe('エンジンが入れる値（HTTP の応答・ロードで戻す値）もモジュールに届く', () => {
+  // export let res = null を持つシーン（example の weather.scene と同じ形）
+  function makeResModule() {
+    const body = `"use strict";
+      let res = null
+      const FIXED = 1
+      function getRes() { return res }
+      ${SCENE_ASSIGN_SOURCE}
+      const ns = { get res() { return res }, get FIXED() { return FIXED }, getRes, scenario: [], sceneConfig: {} }
+      ns.__wtkAssign = __wtkAssign
+      return ns`
+    return new Function(body)()
+  }
+
+  test('sceneFile にだけ書いた値は、次の取り込みで消える（直す前の動き）', () => {
+    const mod = makeResModule()
+    const sceneFile: Record<string, any> = { ...mod }
+    const binding = createSceneBinding(mod)
+    sceneFile.res = { temp: 20 }
+    pullSceneVariables(binding, sceneFile)
+    expect(sceneFile.res).toBeNull()
+  })
+
+  test('assignSceneVariable で入れた値は、取り込みのあとも残り、関数からも見える', () => {
+    const mod = makeResModule()
+    const sceneFile: Record<string, any> = { ...mod }
+    const binding = createSceneBinding(mod)
+    assignSceneVariable(binding, sceneFile, 'res', { temp: 20 })
+    pullSceneVariables(binding, sceneFile)
+    expect(sceneFile.res).toEqual({ temp: 20 })
+    expect(mod.getRes()).toEqual({ temp: 20 })
+  })
+
+  test('const へは代入できないので sceneOnly に入り、取り込みで元の値に戻らない', () => {
+    const mod = makeResModule()
+    const sceneFile: Record<string, any> = { ...mod }
+    const binding = createSceneBinding(mod)
+    assignSceneVariable(binding, sceneFile, 'FIXED', 7)
+    expect(binding.sceneOnly.has('FIXED')).toBe(true)
+    pullSceneVariables(binding, sceneFile)
+    expect(sceneFile.FIXED).toBe(7)
+  })
+
+  test('モジュールに無い名前・__wtkAssign の無い古いシーン・binding 無しでは、sceneFile に入れるだけ', () => {
+    const mod = makeResModule()
+    const sceneFile: Record<string, any> = { ...mod }
+    const binding = createSceneBinding(mod)
+    assignSceneVariable(binding, sceneFile, 'other', 1)
+    expect(sceneFile.other).toBe(1)
+    expect(binding.sceneOnly.size).toBe(0)
+
+    const old: Record<string, any> = { res: null }
+    assignSceneVariable(createSceneBinding(old), old, 'res', 2)
+    expect(old.res).toBe(2)
+    const none: Record<string, any> = {}
+    assignSceneVariable(undefined, none, 'res', 3)
+    expect(none.res).toBe(3)
   })
 })

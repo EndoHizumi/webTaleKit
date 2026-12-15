@@ -127,3 +127,49 @@ describe('セーブ → 変数を変える → ロード で、シーン変数�
     expect(core.sceneFile.count).toBe(0)
   })
 })
+
+describe('モジュールの変数（export let・export const）とセーブ・ロード', () => {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const { SCENE_ASSIGN_SOURCE } = require('../../parser/sceneAccessor.js')
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const { createSceneBinding, pullSceneVariables } = require('../core/sceneBinding')
+  const makeModule = () =>
+    new Function(`"use strict";
+      let count = 0
+      const LIMIT = 99
+      function bump() { count += 1 }
+      ${SCENE_ASSIGN_SOURCE}
+      const ns = { get count() { return count }, get LIMIT() { return LIMIT }, bump, scenario: [], sceneConfig: {} }
+      ns.__wtkAssign = __wtkAssign
+      return ns`)()
+
+  test('ロードで戻した const の値が、次の取り込みで元に戻らない', () => {
+    const mod = makeModule()
+    const sceneFile: Record<string, any> = { ...mod }
+    const binding = createSceneBinding(mod)
+    restoreSceneVariables(sceneFile, { LIMIT: 5, count: 3 }, binding)
+    pullSceneVariables(binding, sceneFile)
+    expect(sceneFile.LIMIT).toBe(5)
+    expect(sceneFile.count).toBe(3)
+    expect(mod.count).toBe(3) // export let はモジュールにも戻る
+  })
+
+  test('<save> は、関数が変えたモジュールの変数を取り込んでから保存する', async () => {
+    const mod = makeModule()
+    const saved = new Map<string, any>()
+    const sm = new ScenarioManager()
+    sm.setScenario([], 's')
+    const core: any = {
+      store: { set: (k: string, v: any) => saved.set(k, JSON.parse(JSON.stringify(v))) },
+      sceneConfig: { name: 's' },
+      sceneFile: { ...mod },
+      sceneBinding: createSceneBinding(mod),
+      displayedImages: {},
+      usedSounds: {},
+      bgm: null,
+    }
+    mod.bump() // init() やボタンのコールバックで変わった、という想定。まだタグは通っていない
+    await new SaveHandler().execute({ type: 'save', slot: 1, message: false } as any, { core, scenarioManager: sm } as any)
+    expect(saved.get('save_1').sceneVariables.count).toBe(1)
+  })
+})

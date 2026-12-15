@@ -56,3 +56,22 @@ export function pushSceneVariables(binding: SceneBinding, sceneFile: Record<stri
     }
   }
 }
+
+/**
+ * エンジンが自分で sceneFile に入れる値（HTTP タグの応答 res、ロードで戻すシーン変数）を、モジュールにも入れる。
+ * sceneFile にだけ書くと、次の pullSceneVariables でモジュールの古い値に上書きされて消える。
+ * モジュールへ代入できなかった変数（const など）は sceneOnly に入れ、以後は sceneFile の値を正とする。
+ */
+export function assignSceneVariable(binding: SceneBinding | null | undefined, sceneFile: Record<string, any>, key: string, value: any): void {
+  sceneFile[key] = value
+  const mod = binding?.module
+  // モジュールに無い名前は、取り込みで上書きされない。識別子でない名前は __wtkAssign に渡さない
+  if (!binding || !mod || !(key in mod) || SKIP.has(key) || !IDENT.test(key)) return
+  if (typeof mod[key] === 'function') return
+  try {
+    mod[ASSIGN](key, value)
+    binding.sceneOnly.delete(key)
+  } catch {
+    binding.sceneOnly.add(key)
+  }
+}

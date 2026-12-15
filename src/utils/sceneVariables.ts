@@ -8,6 +8,8 @@
  *   参照を差し替えると関数からは古い値が見えたままになる（#230 と同じ理由）。
  */
 
+import { assignSceneVariable, type SceneBinding } from '../core/sceneBinding'
+
 /** 保存しないキー */
 const SKIP = new Set(['scenario', 'sceneConfig', 'default'])
 
@@ -65,7 +67,11 @@ function replaceInPlace(target: any, value: any): boolean {
 }
 
 /** 保存したシーン変数を、読み込み直したシーンに戻す */
-export function restoreSceneVariables(sceneFile: Record<string, any>, saved: Record<string, any> | null | undefined): void {
+export function restoreSceneVariables(
+  sceneFile: Record<string, any>,
+  saved: Record<string, any> | null | undefined,
+  binding?: SceneBinding | null,
+): void {
   if (!sceneFile || !saved) return
   for (const key of Object.keys(saved)) {
     if (SKIP.has(key)) continue
@@ -73,14 +79,20 @@ export function restoreSceneVariables(sceneFile: Record<string, any>, saved: Rec
     if (replaceInPlace(sceneFile[key], value)) continue
     // 関数を同じ名前の値で上書きしない（シーンの作りが変わったセーブを読んだとき）
     if (typeof sceneFile[key] === 'function') continue
-    sceneFile[key] = value
     // export let の変数は、モジュールにも戻す（#230 の __wtkAssign があるシーンだけ）。
-    // 戻さないと、次の executeCode でモジュールの古い値に取り込み直されてしまう
+    // 戻さないと、次の executeCode でモジュールの古い値に取り込み直されてしまう。
+    // const などモジュールへ戻せない変数は、binding.sceneOnly に入れて sceneFile の値を正とする
+    // （入れないと、やはり次の取り込みでモジュールの元の値に戻る）
+    if (binding) {
+      assignSceneVariable(binding, sceneFile, key, value)
+      continue
+    }
+    sceneFile[key] = value
     if (typeof sceneFile.__wtkAssign === 'function') {
       try {
         sceneFile.__wtkAssign(key, value)
       } catch {
-        // const などは sceneFile の値のまま
+        // binding を渡されていないので、sceneFile の値のまま
       }
     }
   }

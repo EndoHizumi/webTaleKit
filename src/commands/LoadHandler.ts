@@ -25,7 +25,7 @@ export class LoadHandler implements CommandHandler {
     await core.loadScene(sceneName)
     // シーン変数を保存したときの値に戻す（loadScene で初期値に戻っているため、その後で）。
     // sceneVariables のない古いセーブでは何もしない
-    restoreSceneVariables(core.sceneFile, saveData.sceneVariables)
+    restoreSceneVariables(core.sceneFile, saveData.sceneVariables, core.sceneBinding)
     await core.loadScreen(saveData.sceneConfig, { skipBackground: true, skipBgm: true })
 
     // 読んだところまで復元
