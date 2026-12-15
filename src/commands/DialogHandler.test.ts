@@ -46,3 +46,21 @@ describe('DialogHandler の <action if>', () => {
     expect((await run(l, { fallen: false, gifts: 2 })).content[1].content.map((a: any) => a.id)).toEqual(['guild', 'gift'])
   })
 })
+
+describe('出さない action の id', () => {
+  test('hiddenIds に入れて渡す（テンプレートにあらかじめ書いたボタンを、表示側が取り除けるように）', async () => {
+    const shown = await run(line(), { fallen: false, gifts: 0 })
+    expect(shown.content[1].hiddenIds).toEqual(['inn', 'gift'])
+  })
+
+  test('全部出すときは hiddenIds を付けない。条件の式は 1 つにつき一度だけ評価する', async () => {
+    const shown = await run(line(), { fallen: true, gifts: 1 })
+    expect('hiddenIds' in shown.content[1]).toBe(false)
+
+    let calls = 0
+    const l = line()
+    l.content[1].content = [{ type: 'action', id: 'once', label: 'x', if: 'count()', content: [] }] as any
+    await run(l, { count: () => (calls++, false) })
+    expect(calls).toBe(1)
+  })
+})

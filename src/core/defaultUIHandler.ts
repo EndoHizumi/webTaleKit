@@ -195,6 +195,9 @@ export class DefaultUIHandler {
         } else if (item.type === 'actions') {
           const buttonContainer = dialogContainer.querySelector('.dialog-buttons')
           if (!buttonContainer) return
+          // <action if> で出さないことになったボタンが、テンプレートにあらかじめ書いてあれば取り除く
+          // （残すと、押しても何も起きないボタンが見えたままになる）
+          ;(item.hiddenIds || []).forEach((id: any) => buttonContainer.querySelector(`#dialog-button-${id}`)?.remove())
           item.content.forEach((action: any) => {
             // action.label は書き換えない（開き直したとき、そのときの値で作り直すため）
             // image・note・badge・disabled（どれも {{…}} を展開）。無ければ今までどおり label の文字だけ
