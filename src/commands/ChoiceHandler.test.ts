@@ -91,3 +91,29 @@ describe('ChoiceHandler の label の変数展開', () => {
     expect(line.content[0].label).toBe('技（気力 {{sp}}）')
   })
 })
+
+describe('出せる項目が無い選択肢', () => {
+  it('全部の条件が false なら、選択肢を出さずに次へ進む（止まらない）。元の行は残す', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+    const line: any = {
+      type: 'choice',
+      prompt: { content: ['どうする？'] },
+      content: [
+        { type: 'item', id: 0, label: 'アイテムを使う', if: 'hasItem', content: [] },
+        { type: 'item', id: 1, label: '魔法を使う', if: 'mp >= 10', content: [] },
+      ],
+    }
+    const { context, shownList, history, added } = makeContext({ hasItem: false, mp: 0 }, () => {
+      throw new Error('選択肢を出してはいけない')
+    })
+    await new ChoiceHandler().execute(line, context)
+    expect(shownList).toEqual([])
+    expect(added).toEqual([])
+    expect(history).toEqual([])
+    expect((context.core as any).textHandler).not.toHaveBeenCalled() // 問いかけの文も出さない
+    expect((context.core as any).isNext).toBe(false)
+    expect(warn).toHaveBeenCalled()
+    expect(line.content).toHaveLength(2)
+    warn.mockRestore()
+  })
+})
