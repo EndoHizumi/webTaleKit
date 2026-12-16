@@ -20,6 +20,7 @@
     "src/utils/fallbackTemplate.ts",
     "src/utils/eventBus.ts",
     "src/utils/validateScenario.ts",
+    "src/utils/sceneConfig.ts",
     "src/core/drawer.ts",
     "src/core/CommandRegistry.ts",
     "src/core/domElementHandler.ts",

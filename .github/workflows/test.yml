@@ -47,3 +47,19 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run docs:build
+
+  # npm に出す形（dist/）が作れて、main から辿る import が全部そろっているか。
+  # tsconfig.json の include は 1 ファイルずつ並べているので、src/core/index.js からしか
+  # 読まれない .ts を足し忘れると、公開するときに初めて落ちる
+  dist:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: node scripts/verify-dist.js
