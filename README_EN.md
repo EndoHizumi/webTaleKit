@@ -299,13 +299,15 @@ Search Hashtag: #webTalekit
 
 ## Roadmap
 
+✅ marks items that are already implemented (as of 0.3.2). Version numbers indicate themes; features may land earlier when they are needed.
+
 | Version | Code Name (JP) | Code Name | Description
 | :--- | :--- | :--- | :---
 | 0.1.0 | 初音 | HATUNE | Initial release
-| 0.2.0 | 礎 | ISHIZUE | Basic feature updates: Dialog display tag, engineConfig bug fixes, undefined tag handling fixes, string wrapping fixes, broken link fixes, message window overflow fixes, if attribute implementation, for attribute implementation, read status management
-| 0.3.0 | 舞踊 | BUYO | Transition and animation updates: Text speed adjustment tags, text font size changes, web font support, video playback support, child element filters and animations
+| 0.2.0 | 礎 | ISHIZUE | Basic feature updates: ✅ Dialog display tag, engineConfig bug fixes, undefined tag handling fixes, string wrapping fixes, broken link fixes, message window overflow fixes, ✅ if attribute implementation, for attribute implementation, read status management<br>Since 0.3.2: ✅ backlog (log screen), ✅ save slot list
+| 0.3.0 | 舞踊 | BUYO | Transition and animation updates: ✅ Text speed adjustment (`<text speed>`), text font size changes, web font support, video playback support, child element filters and animations (partly ✅: image animation, background fade)<br>Since 0.3.2: ✅ UI button actions (`data-wtk-action`: auto, skip, log, hide), ✅ dialog buttons (`<action>`), ✅ scene variable sync with the scenario
 | 0.4.0 | 狭間 | HAZAMA | Official adapter packages for Vue.js, React, Svelte<br>(Integration via `customUI: true` and the EventBus is already possible today. See [example-vue](example-vue/))
-| 0.5.0 | 操手 | AYATURI | Gamepad support, key configuration, VOICEBOX API support, npm run rec
+| 0.5.0 | 操手 | AYATURI | ✅ Gamepad support (implemented early in 0.3.2), key configuration, VOICEBOX API support, npm run rec
 | 0.6.0 | 絡繰 | KARAKURI | wtsLinter, VS Code integration, wst2html, plugin system, cross-platform builds
 | 0.7.0 | 綴り | TUDURI | GUI editor
 | 0.8.0 | 迅雷 | JINRAI | Performance updates
