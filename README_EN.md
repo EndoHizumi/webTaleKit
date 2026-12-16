@@ -304,7 +304,7 @@ Search Hashtag: #webTalekit
 | Version | Code Name (JP) | Code Name | Description
 | :--- | :--- | :--- | :---
 | 0.1.0 | 初音 | HATUNE | Initial release
-| 0.2.0 | 礎 | ISHIZUE | Basic feature updates: ✅ Dialog display tag, engineConfig bug fixes, ✅ undefined tag handling fixes, string wrapping fixes, ✅ broken link fixes, message window overflow fixes, ✅ if attribute implementation, for attribute implementation, read status management<br>Since 0.3.2: ✅ backlog (log screen), ✅ save slot list
+| 0.2.0 | 礎 | ISHIZUE | Basic feature updates: ✅ Dialog display tag, engineConfig bug fixes, ✅ undefined tag handling fixes, string wrapping fixes, ✅ broken link fixes, ✅ message window overflow fixes, ✅ if attribute implementation, for attribute implementation, read status management<br>Since 0.3.2: ✅ backlog (log screen), ✅ save slot list
 | 0.3.0 | 舞踊 | BUYO | Transition and animation updates: ✅ Text speed adjustment (`<text speed>`), text font size changes, web font support, video playback support, child element filters and animations (partly ✅: image animation, background fade)<br>Since 0.3.2: ✅ UI button actions (`data-wtk-action`: auto, skip, log, hide), ✅ dialog buttons (`<action>`), ✅ scene variable sync with the scenario
 | 0.4.0 | 狭間 | HAZAMA | Official adapter packages for Vue.js, React, Svelte<br>(Integration via `customUI: true` and the EventBus is already possible today. See [example-vue](example-vue/))
 | 0.5.0 | 操手 | AYATURI | ✅ Gamepad support (implemented early in 0.3.2), key configuration, VOICEBOX API support, npm run rec

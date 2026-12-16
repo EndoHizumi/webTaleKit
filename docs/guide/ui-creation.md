@@ -512,6 +512,12 @@ game.eventBus.on('clickWait:start', () => indicator.classList.add('ready'))
 game.eventBus.on('clickWait:end', () => indicator.classList.remove('ready'))
 ```
 
+長い文が窓に入りきらず、途中でページ送りを待っているときは、`clickWait:start` に `{ page: true }` が付きます（`game.isPageWaiting` も `true`）。文の終わりの待ちと印を変えたいときに使えます。
+
+```javascript
+game.eventBus.on('clickWait:start', ({ page }) => indicator.classList.toggle('more', page))
+```
+
 ### 背景の canvas
 
 背景とキャラクターを描く canvas には `backgroundCanvas` の class が付いています（フェード用は `fadeCanvas`）。

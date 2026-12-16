@@ -101,33 +101,149 @@ export class Drawer {
     }
 
     // パフォーマンス最適化: テキストノードを使用してDOM再構築を回避
-    const textNode = document.createTextNode('')
+    let textNode = document.createTextNode('')
     element.appendChild(textNode)
     // ruby要素の場合、ルビテキスト(<rt>)をベーステキストの後に追加する
-    if (element.tagName === 'RUBY' && element.dataset.rubyText) {
-      const rt = document.createElement('rt')
-      rt.textContent = element.dataset.rubyText
-      element.appendChild(rt)
-    }
-
-    let displayedLength = 0
-    for (const char of text) {
-      //prettier-ignore
-      setTimeout(() => { this.readySkip = true, wait });
-      // 100ミリ秒待ってから、スキップボタンが押されたら即座に表示
-      if (!this.isSkip) {
-        textNode.textContent += char
-        displayedLength++
-        await sleep(wait)
-      } else {
-        if (this.readySkip) {
-          textNode.textContent += text.slice(displayedLength)
-          this.readySkip = false
-          this.isSkip = false
-          break
-        }
+    const addRubyText = (el: HTMLElement) => {
+      if (el.tagName === 'RUBY' && el.dataset.rubyText) {
+        const rt = document.createElement('rt')
+        rt.textContent = el.dataset.rubyText
+        el.appendChild(rt)
       }
     }
+    addRubyText(element)
+
+    // 文字（コードポイント）ごとに出す。絵文字などのサロゲートペアを途中で割らない
+    const chars = Array.from(text)
+    // このテキストノードに入っている最初の文字の位置（ページを送ると進む）
+    let nodeStart = 0
+    // クリックで「残りを一気に出す」ことになったか
+    let flush = false
+    let i = 0
+    while (i < chars.length) {
+      //prettier-ignore
+      setTimeout(() => { this.readySkip = true, wait });
+      // スキップボタンが押されたら、残りを待たずに表示する
+      if (!flush && this.isSkip && this.readySkip) {
+        flush = true
+        this.readySkip = false
+        this.isSkip = false
+      }
+      const paging = this.canPage()
+      if (flush && !paging) {
+        // 窓の高さを測れないときは、今までどおり残りをまとめて出す
+        textNode.textContent += chars.slice(i).join('')
+        break
+      }
+
+      textNode.textContent += chars[i]
+      if (paging && this.textOverflows()) {
+        // 窓に入りきらなくなった。あふれた行の頭（ルビは丸ごと）から先を次のページへ送る
+        const shown = chars.slice(nodeStart, i + 1)
+        const isRuby = element.tagName === 'RUBY'
+        const keep = isRuby ? 0 : Math.max(0, Math.min(this.findLineStart(textNode, shown), shown.length - 1))
+        textNode.textContent = shown.slice(0, keep).join('')
+        if (containerElement && keep === 0) element.remove()
+        if (!this.hasPageText()) {
+          // 1 文字も残らない（1 行ぶんも入らない窓）。送っても同じなので、このページでは測るのをやめる
+          if (containerElement && keep === 0) this.messageText.appendChild(element)
+          textNode.textContent = shown.join('')
+          this.pageGaveUp = true
+        } else {
+          await this.pageWait!()
+          this.clearText()
+          // 色つき・ルビの入れ物は、次のページで同じものを作り直して続ける
+          if (containerElement) {
+            element = containerElement.cloneNode(false) as HTMLElement
+            this.messageText.appendChild(element)
+          }
+          textNode = document.createTextNode('')
+          element.appendChild(textNode)
+          addRubyText(element)
+          nodeStart += keep
+          i = nodeStart
+          // ページを送ったクリックで、次のページまで一気に出さない
+          flush = false
+          this.isSkip = false
+          continue
+        }
+      }
+      i++
+      if (!flush) await sleep(wait)
+    }
+  }
+
+  // ---- 窓に入りきらない文のページ送り ----
+  // 窓（#messageWindow）がいっぱいになったら pageWait() を待ち、窓を消して続きを出す。
+  // pageWait は Core が入れる（クリック待ち。オート・スキップ・ログ・隠すも普段の待ちと同じ）。入っていなければ送らない。
+  // 窓に data-wtk-overflow="scroll" と書いてあれば送らない（自前でスクロールさせる画面のため）
+  pageWait: (() => Promise<void>) | null = null
+  // 1 行も入らない窓で送り続けないための印。窓を消すと戻る
+  private pageGaveUp: boolean = false
+
+  private getMessageWindow(): HTMLElement | null {
+    const view: any = this.messageText
+    if (!view) return null
+    return view.closest?.('#messageWindow') || view.parentElement || null
+  }
+
+  private canPage(): boolean {
+    if (!this.pageWait || this.pageGaveUp) return false
+    const win: any = this.getMessageWindow()
+    if (!win || typeof win.getBoundingClientRect !== 'function') return false
+    if (typeof document.createRange !== 'function') return false
+    return win.dataset?.wtkOverflow !== 'scroll'
+  }
+
+  // 本文の下端が、窓の内側（padding と枠を除いたところ）の下端を越えているか
+  // 画面は transform で拡縮されているので、padding は見た目の倍率に直してから比べる
+  textOverflows(): boolean {
+    const win = this.getMessageWindow()
+    if (!win) return false
+    const box = win.getBoundingClientRect()
+    if (!box.height || !win.offsetHeight) return false
+    const style = getComputedStyle(win)
+    const scale = box.height / win.offsetHeight
+    const inset = (parseFloat(style.paddingBottom) || 0) + (parseFloat(style.borderBottomWidth) || 0)
+    const range = document.createRange()
+    range.selectNodeContents(this.messageText)
+    const text = range.getBoundingClientRect()
+    if (!text.height) return false
+    return text.bottom > box.bottom - inset * scale + 0.5
+  }
+
+  // textNode の最後の文字がある行の、行頭の文字の位置（shown の何文字目か）を返す。
+  // 禁則や英単語の折り返しで、前の文字ごと次の行へ落ちていることがあるので、足した 1 文字だけでは決めない
+  findLineStart(textNode: Text, shown: string[]): number {
+    const range = document.createRange()
+    const topOf = (index: number, offset: number) => {
+      range.setStart(textNode, offset)
+      range.setEnd(textNode, offset + shown[index].length)
+      const rects = range.getClientRects()
+      return rects.length ? rects[rects.length - 1].top : null
+    }
+    let offset = shown.join('').length
+    let start = shown.length - 1
+    offset -= shown[start].length
+    const lineTop = topOf(start, offset)
+    if (lineTop === null) return start
+    for (let index = start - 1; index >= 0; index--) {
+      offset -= shown[index].length
+      const top = topOf(index, offset)
+      if (top !== null && top < lineTop - 1) break
+      start = index
+    }
+    return start
+  }
+
+  // このページに、もう出ている文字があるか（ルビの読みは数えない）
+  private hasPageText(): boolean {
+    const walk = (node: any): boolean => {
+      if (node.nodeType === 3) return !!node.textContent
+      if (node.tagName === 'RT') return false
+      return Array.from(node.childNodes || []).some(walk)
+    }
+    return walk(this.messageText)
   }
 
   async drawLineBreak() {
@@ -137,6 +253,7 @@ export class Drawer {
   } 
 
   clearText() {
+    this.pageGaveUp = false
     if (this.messageText) {
       this.messageText.innerHTML = ''
     }

@@ -25,6 +25,8 @@ export class Core {
     this.isNext = false
     this.isSkip = false
     this.isClickWaiting = false
+    // 窓に入りきらない文のページ送りで待っているあいだ true
+    this.isPageWaiting = false
     this.onNextHandler = null
     this.sceneFile = {}
     this.sceneConfig = {}
@@ -40,6 +42,8 @@ export class Core {
     this.gameContainer = document.getElementById('gameContainer')
     // Drawerの初期化（canvasタグのサイズを設定する)
     this.drawer = new Drawer(this.gameContainer)
+    // 文が窓に入りきらないときのページ送りの待ち（Drawer.drawText から呼ばれる）
+    this.drawer.pageWait = () => this.waitPage()
     // ScenarioManagerの初期化（変数の初期値設定）
     this.scenarioManager = new ScenarioManager()
     // DomElementHandlerの初期化
@@ -339,13 +343,29 @@ export class Core {
     return true
   }
 
+  // 窓に入りきらない文のページ送りの待ち。普段のクリック待ちと同じ道を通す（オートは時間で進み、スキップは止まらない）。
+  // 文字送りの途中で呼ばれるので、クリックの受け口（押すと残りを一気に出す）は、待ったあとで元に戻す
+  async waitPage() {
+    const onNext = this.onNextHandler
+    this.isNext = false
+    this.isPageWaiting = true
+    try {
+      await this.waitHandler({})
+    } finally {
+      this.isPageWaiting = false
+      this.onNextHandler = onNext
+      this.isNext = false
+    }
+  }
+
   // クリック待ち処理
   // 待っているあいだは isClickWaiting が true。入るときに clickWait:start、抜けるときに clickWait:end を出す
   // （文字送りが終わってクリックを待っていることを、拡張が #waitCircle の見え方を調べずに知れるように）
   async clickWait() {
     this.drawer.setVisibility('#waitCircle', true)
     this.isClickWaiting = true
-    await this.eventBus.emit('clickWait:start')
+    // page は、文の途中のページ送りの待ちなら true（文の終わりの待ちと見た目を変えたい画面のため）
+    await this.eventBus.emit('clickWait:start', { page: this.isPageWaiting === true })
     await new Promise((resolve) => {
       const intervalId = setInterval(() => {
         if (this.isNext || this.isAuto || this.isSkip) {
