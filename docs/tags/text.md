@@ -147,7 +147,7 @@
 
 ## 変数の使用
 
-Mustache記法（`{{変数名}}`）で変数を埋め込めます：
+Mustache記法（<span v-pre>`{{変数名}}`</span>）で変数を埋め込めます：
 
 ```html
 <scenario>

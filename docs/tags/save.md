@@ -15,7 +15,7 @@
 | slot | string\|number | × | 'auto' | セーブスロットの識別子 |
 | name | string | × | `セーブ{slot}` | セーブデータの名前 |
 | message | boolean | × | true | セーブ完了メッセージを表示するかどうか |
-| summary | string | × | - | 一覧に出す要約（`{{…}}` を展開する）。省くと、シーンの `saveSummary()` の戻り値 |
+| summary | string | × | - | 一覧に出す要約（<span v-pre>`{{…}}`</span> を展開する）。省くと、シーンの `saveSummary()` の戻り値 |
 | if | string | × | - | 条件式（trueの場合のみ実行） |
 
 ## セーブされる内容

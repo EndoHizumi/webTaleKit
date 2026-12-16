@@ -33,3 +33,17 @@ jobs:
 
       - name: Run tests
         run: npm test -- --ci
+
+  # 説明書き（VitePress）がビルドできるか。本文の {{…}} を v-pre で囲み忘れると、
+  # main に入ったあとの公開用ビルドで初めて落ちる
+  docs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm run docs:build

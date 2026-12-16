@@ -132,7 +132,7 @@ function addScore(points) {
 
 ### 変数の参照
 
-Mustache記法（`{{変数名}}`）で変数を参照できます：
+Mustache記法（<span v-pre>`{{変数名}}`</span>）で変数を参照できます：
 
 ```html
 <scenario>

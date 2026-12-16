@@ -213,9 +213,9 @@ line.then = line.content.filter((content) => content.type === 'then')[0].content
 
 ### 2-8. URLや`<header>`/`<data>`の値で変数が展開されない
 
-`get`/`post`などの属性値や、`<header>`/`<data>`の子要素の値に`{{変数}}`を書いても
+`get`/`post`などの属性値や、`<header>`/`<data>`の子要素の値に<span v-pre>`{{変数}}`</span>を書いても
 展開されず、文字列のまま送信されていた（ドキュメントの例では`<data>`内で
-`{{username}}`を使っている）。また子要素の値は配列のまま送られていた。
+<span v-pre>`{{username}}`</span>を使っている）。また子要素の値は配列のまま送られていた。
 
 **対応済み**: URLと`<header>`/`<data>`の各値を`expandVariable`で展開し、
 文字列として送信するようにした。
