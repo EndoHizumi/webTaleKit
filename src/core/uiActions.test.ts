@@ -383,3 +383,45 @@ describe('id に結んだ挙動（core.bindUi）', () => {
     expect(isActionKey({ isTrusted: false, target: save }, t.container, bindings)).toBe(false)
   })
 })
+
+describe('ログを閉じたあとのフォーカス', () => {
+  test('マウスで開いたログを閉じたら、フォーカスをゲームへ戻す（次の Enter がログを開き直さないように）', () => {
+    const t = setup()
+    const focus = jest.fn()
+    ;(t.container as any).focus = focus
+    dispatch(t.log, 'click', { detail: 1 })
+    // 開いている間は触らない（窓がフォーカスを持つ）
+    expect(focus).not.toHaveBeenCalled()
+    dispatch(t.container.querySelector('.wtk-backlog')!.querySelector('.wtk-backlog-close')!, 'click')
+    expect(focus).toHaveBeenCalledTimes(1)
+  })
+
+  test('Esc など（ブラウザの close）で閉じたときも戻す', () => {
+    const t = setup()
+    const focus = jest.fn()
+    ;(t.container as any).focus = focus
+    dispatch(t.log, 'click', { detail: 1 })
+    dispatch(t.container.querySelector('.wtk-backlog')!, 'close')
+    expect(focus).toHaveBeenCalledTimes(1)
+  })
+
+  test('キーボードで開いたとき（detail が 0）は戻さない（フォーカスはログのボタンに返る）', () => {
+    const t = setup()
+    const focus = jest.fn()
+    ;(t.container as any).focus = focus
+    dispatch(t.log, 'click', { detail: 0 })
+    dispatch(t.container.querySelector('.wtk-backlog')!.querySelector('.wtk-backlog-close')!, 'click')
+    expect(focus).not.toHaveBeenCalled()
+  })
+
+  test('id に log を結んだボタンでも同じ', () => {
+    const t = setup()
+    const myLog = t.menu.append(new FakeEl({ id: 'myLog' }))
+    t.bindings.set('myLog', 'log')
+    const focus = jest.fn()
+    ;(t.container as any).focus = focus
+    dispatch(myLog, 'click', { detail: 1 })
+    dispatch(t.container.querySelector('.wtk-backlog')!, 'close')
+    expect(focus).toHaveBeenCalledTimes(1)
+  })
+})

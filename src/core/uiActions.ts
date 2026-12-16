@@ -132,7 +132,8 @@ export function bindUiActions(container: HTMLElement, host: UiActionHost, signal
     sync()
   }
 
-  function openBacklog() {
+  // refocus：閉じたときにフォーカスをゲームへ戻すか（マウス・タッチで開いたとき）
+  function openBacklog(refocus = false) {
     if (container.querySelector('.wtk-backlog')) return
     if (doc && !doc.getElementById?.('wtk-ui-style')) {
       const st = doc.createElement('style')
@@ -153,6 +154,9 @@ export function bindUiActions(container: HTMLElement, host: UiActionHost, signal
       done = true
       el.remove()
       resume()
+      // <dialog> は閉じると、開く前にフォーカスがあった要素（ログのボタン）へフォーカスを返す。
+      // マウスで開いたときにそのままだと、次の Enter が文を進めずログを開き直すので、ゲームへ戻す
+      if (refocus) container.focus?.()
     }
     // 閉じるボタン・枠の外・Esc（ブラウザが close を出す）のどれで閉じても、ここで片付ける
     el.addEventListener('close', finish)
@@ -190,7 +194,7 @@ export function bindUiActions(container: HTMLElement, host: UiActionHost, signal
     setTimeout(() => container.addEventListener('click', back, { capture: true, signal } as any), 0)
   }
 
-  const run = (action: UiAction) => {
+  const run = (action: UiAction, byPointer = false) => {
     const s = host.getState()
     if (action === 'auto') {
       host.setAuto(!s.auto)
@@ -199,7 +203,7 @@ export function bindUiActions(container: HTMLElement, host: UiActionHost, signal
       host.setSkip(!s.skip)
       if (!s.skip && s.auto) host.setAuto(false)
     } else if (action === 'hide') hide()
-    else if (action === 'log') openBacklog()
+    else if (action === 'log') openBacklog(byPointer)
     sync()
   }
 
@@ -225,10 +229,10 @@ export function bindUiActions(container: HTMLElement, host: UiActionHost, signal
         return
       }
       const action = behavior
-      run(action)
+      run(action, (e as any).detail > 0)
       // マウス・タッチで押したときは、フォーカスをゲームへ戻す（ボタンに残ると、次の Enter が文を進めずボタンを押し直す）。
       // キーボードで押したとき（detail が 0）は、続けて押せるようボタンに残す
-      // （ログは開いた窓がフォーカスを持つので、触らない）
+      // （ログは開いた窓がフォーカスを持つので、ここでは触らず、閉じたときに戻す）
       if ((e as any).detail > 0 && action !== 'log') container.focus?.()
     }
   }
