@@ -3,6 +3,10 @@
   "version": "0.3.2",
   "description": "Web知識でノベルゲーを作ることを目指したやつ",
   "main": "./src/core/index.js",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/EndoHizumi/webTaleKit.git"
+  },
   "files": [
     "src",
     "parser",

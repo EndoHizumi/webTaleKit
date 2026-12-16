@@ -4,17 +4,18 @@ on:
   workflow_dispatch:
     inputs:
       dry_run:
-        description: '検証のみ行い、npm publishは実行しない'
+        description: '検証のみ行い、npmには上げない'
         required: false
         default: false
         type: boolean
-      otp:
-        description: 'npmアカウントの2要素認証コード（Automationトークン使用時は不要）'
-        required: false
-        type: string
 
+# npm へは Trusted Publishing（OIDC）で上げる。トークン（NPM_TOKEN）は使わない。
+# npmjs.com 側の登録：パッケージの Settings → Trusted publishing → GitHub Actions
+#   Organization or user: EndoHizumi / Repository: webTaleKit / Workflow filename: npm-publish.yml / Environment name: npm-publish
+# 上げた版は「ステージ」に入るだけで、まだ公開されない。npmjs.com の Staged Packages で中身を見て Approve を押すと公開される。
 permissions:
   contents: read
+  id-token: write
 
 concurrency:
   group: npm-publish
@@ -31,9 +32,16 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          # Trusted Publishing は Node 22.14 以上が要る
+          node-version: 22
           cache: npm
           registry-url: https://registry.npmjs.org
+
+      # npm stage publish は npm 11.15 以上が要る（Node 22 に付いてくる npm は 10 系）
+      - name: Update npm
+        run: |
+          npm install -g npm@^11.15.0
+          npm --version
 
       - name: Install dependencies
         run: npm ci
@@ -64,19 +72,11 @@ jobs:
           fi
           echo "${PKG_NAME}@${PKG_VERSION} is not published yet. OK to publish."
 
-      - name: Publish to npm
+      # ステージに上げる（公開はまだ）。公開は npmjs.com の Staged Packages で Approve を押す（2 要素認証を聞かれる）
+      - name: Stage to npm
         if: ${{ inputs.dry_run != true }}
         working-directory: dist
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-          NPM_OTP: ${{ inputs.otp }}
-        run: |
-          set -euo pipefail
-          if [ -n "$NPM_OTP" ]; then
-            npm publish --otp="$NPM_OTP"
-          else
-            npm publish
-          fi
+        run: npm stage publish
 
       - name: Summary
         if: always()
@@ -86,4 +86,5 @@ jobs:
             echo ""
             echo "- package: $(node -p "require('./dist/package.json').name")@$(node -p "require('./dist/package.json').version")"
             echo "- dry_run: ${{ inputs.dry_run }}"
+            echo "- dry_run でなければ、npm のステージに上げただけです。公開するには npmjs.com の Staged Packages で Approve を押してください。"
           } >> "$GITHUB_STEP_SUMMARY"
