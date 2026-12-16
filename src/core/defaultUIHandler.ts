@@ -249,12 +249,12 @@ export class DefaultUIHandler {
       if (inputAbortController) inputAbortController.abort()
       inputAbortController = new AbortController()
       const { signal } = inputAbortController
-      const { onNext, setSkip, toggleAuto, toggleSkip, getState, setAuto, setSkipMode, getBacklog } = data
+      const { onNext, setSkip, toggleAuto, toggleSkip, getState, setAuto, setSkipMode, getBacklog, getUiBindings } = data
       // テンプレートの data-wtk-action ボタン（オート・スキップ・隠す・ログ）。文を進めるクリックより先に受け取る
       if (getState && setAuto && setSkipMode) {
         const ui = bindUiActions(
           gameContainer,
-          { getState, setAuto, setSkip: setSkipMode, getBacklog: getBacklog || (() => []) },
+          { getState, setAuto, setSkip: setSkipMode, getBacklog: getBacklog || (() => []), getBindings: getUiBindings },
           signal,
         )
         syncUiActions = ui.sync
@@ -264,7 +264,7 @@ export class DefaultUIHandler {
         (e: KeyboardEvent) => {
           if (e.key === 'Enter') {
             // メニューのボタンの上で押した Enter は、そのボタンを押すだけ（文は進めない）
-            if (isActionKey(e)) return
+            if (isActionKey(e, gameContainer, getUiBindings?.())) return
             onNext()
           } else if (e.key === 'Control') {
             toggleSkip()

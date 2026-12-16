@@ -1,4 +1,4 @@
-import { bindUiActions, renderBacklogHtml, syncActionButtons, isActionKey } from './uiActions'
+import { bindUiActions, renderBacklogHtml, syncActionButtons, isActionKey, findBound, UiBindings } from './uiActions'
 
 // ---- テスト用の小さな DOM（このテストで使うセレクタだけを解釈する） ----
 type Listener = { fn: (e: any) => void; capture: boolean }
@@ -9,6 +9,9 @@ class FakeEl {
   style: Record<string, string> = { visibility: '' }
   children: FakeEl[] = []
   parent: FakeEl | null = null
+  get parentElement() {
+    return this.parent
+  }
   listeners: Record<string, Listener[]> = {}
   innerHTMLValue = ''
   scrollTop = 0
@@ -69,6 +72,7 @@ class FakeEl {
   matches(sel: string): boolean {
     return sel.split(',').some((part) => {
       const s = part.trim()
+      if (s === '*') return true
       if (s.startsWith('#')) return this.id === s.slice(1)
       if (s.startsWith('.')) return this.classList.contains(s.slice(1))
       const m = s.match(/^\[([\w-]+)(?:="([^"]*)")?\]$/)
@@ -125,7 +129,7 @@ function dispatch(target: FakeEl, type: string, extra: Record<string, any> = {})
   }
 }
 
-function setup(backlog = [{ name: 'コルネイユ', text: '遅いぞ。' }]) {
+function setup(backlog = [{ name: 'コルネイユ', text: '遅いぞ。' }], bindings: UiBindings = new Map()) {
   const docListeners: any[] = []
   const doc: any = {
     head: new FakeEl(),
@@ -151,12 +155,13 @@ function setup(backlog = [{ name: 'コルネイユ', text: '遅いぞ。' }]) {
     setAuto: (on: boolean) => (state.auto = on),
     setSkip: (on: boolean) => (state.skip = on),
     getBacklog: () => backlog,
+    getBindings: () => bindings,
   }
   // 文を進めるクリック（エンジンの input:bind と同じく、コンテナの bubble）
   const onNext = jest.fn()
   container.addEventListener('click', onNext)
   const ui = bindUiActions(container as any, host)
-  return { container, msg, choices, menu, auto, skip, hide, log, state, onNext, ui }
+  return { container, msg, choices, menu, auto, skip, hide, log, state, onNext, ui, bindings }
 }
 
 describe('data-wtk-action のボタン', () => {
@@ -284,5 +289,97 @@ describe('ボタンの上の Enter とフォーカス', () => {
     dispatch(t.auto, 'click', { detail: 0 })
     expect(focus).toHaveBeenCalledTimes(1)
     expect(t.state.auto).toBe(false) // 2 回押したので元に戻っている
+  })
+})
+
+describe('id に結んだ挙動（core.bindUi）', () => {
+  test('関数を結んだ要素を押すと、その関数が呼ばれる。文は進まない', () => {
+    const t = setup()
+    const save = t.menu.append(new FakeEl({ id: 'saveButton' }))
+    const fn = jest.fn()
+    t.bindings.set('saveButton', fn)
+    dispatch(save, 'click', { detail: 1 })
+    expect(fn).toHaveBeenCalledTimes(1)
+    expect(fn.mock.calls[0][0].element).toBe(save)
+    expect(t.onNext).not.toHaveBeenCalled()
+  })
+
+  test('ボタンの中身（<span> など）を押しても、結んだ要素の挙動が動く', () => {
+    const t = setup()
+    const save = t.menu.append(new FakeEl({ id: 'saveButton' }))
+    const inner = save.append(new FakeEl())
+    const fn = jest.fn()
+    t.bindings.set('saveButton', fn)
+    dispatch(inner, 'click')
+    expect(fn).toHaveBeenCalledTimes(1)
+    expect(fn.mock.calls[0][0].element).toBe(save)
+  })
+
+  test('エンジンの操作の名前を結ぶと、data-wtk-action と同じに動き、札も付く', () => {
+    const t = setup()
+    const myAuto = t.menu.append(new FakeEl({ id: 'myAuto' }))
+    t.bindings.set('myAuto', 'auto')
+    dispatch(myAuto, 'click')
+    expect(t.state.auto).toBe(true)
+    expect(myAuto.classList.contains('is-active')).toBe(true)
+    expect(myAuto.getAttribute('aria-pressed')).toBe('true')
+    // data-wtk-action のボタンにも同じ札が付く
+    expect(t.auto.classList.contains('is-active')).toBe(true)
+    expect(t.onNext).not.toHaveBeenCalled()
+  })
+
+  test('あとから結んだ分も、結び直さずに効く。外すと、ただのクリック（文が進む）に戻る', () => {
+    const t = setup()
+    const btn = t.menu.append(new FakeEl({ id: 'later' }))
+    dispatch(btn, 'click')
+    expect(t.onNext).toHaveBeenCalledTimes(1)
+    const fn = jest.fn()
+    t.bindings.set('later', fn)
+    dispatch(btn, 'click')
+    expect(fn).toHaveBeenCalledTimes(1)
+    expect(t.onNext).toHaveBeenCalledTimes(1)
+    t.bindings.delete('later')
+    dispatch(btn, 'click')
+    expect(t.onNext).toHaveBeenCalledTimes(2)
+  })
+
+  test('結んだ関数が落ちても、ほかのボタンは動き続ける', () => {
+    const t = setup()
+    const bad = t.menu.append(new FakeEl({ id: 'bad' }))
+    t.bindings.set('bad', () => {
+      throw new Error('boom')
+    })
+    const err = jest.spyOn(console, 'error').mockImplementation(() => {})
+    expect(() => dispatch(bad, 'click')).not.toThrow()
+    expect(err).toHaveBeenCalled()
+    err.mockRestore()
+    dispatch(t.auto, 'click')
+    expect(t.state.auto).toBe(true)
+  })
+
+  test('id と data-wtk-action の両方があれば、id に結んだほうが勝つ', () => {
+    const t = setup()
+    t.auto.id = 'autoButton'
+    const fn = jest.fn()
+    t.bindings.set('autoButton', fn)
+    dispatch(t.auto, 'click')
+    expect(fn).toHaveBeenCalledTimes(1)
+    expect(t.state.auto).toBe(false)
+  })
+
+  test('findBound はコンテナの外までは探さない。isActionKey は結んだ要素の上でも true', () => {
+    const t = setup()
+    const outer = new FakeEl({ id: 'page' })
+    outer.append(t.container)
+    const save = t.menu.append(new FakeEl({ id: 'saveButton' }))
+    const bindings: UiBindings = new Map([
+      ['page', jest.fn()],
+      ['saveButton', jest.fn()],
+    ])
+    expect(findBound(t.container, t.msg, bindings)).toBeNull()
+    expect(findBound(t.container, save, bindings)?.element).toBe(save)
+    expect(isActionKey({ isTrusted: true, target: save }, t.container, bindings)).toBe(true)
+    expect(isActionKey({ isTrusted: true, target: t.msg }, t.container, bindings)).toBe(false)
+    expect(isActionKey({ isTrusted: false, target: save }, t.container, bindings)).toBe(false)
   })
 })

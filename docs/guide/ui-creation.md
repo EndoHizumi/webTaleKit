@@ -425,6 +425,33 @@ game.eventBus.on('screen:loaded', ({ isDialog }) => {
 .wtk-backlog-panel { background: rgba(10, 14, 40, 0.95); border: 2px solid #fff; }
 ```
 
+### 要素の id に挙動を結ぶ（bindUi）
+
+セーブやタイトルへ戻るボタンのように、エンジンが用意していない操作は、要素の id に関数を結びます。
+
+```html
+<button id="saveButton">セーブ</button>
+<button id="titleButton">タイトルへ</button>
+<button id="autoButton">オート</button>
+```
+
+```javascript
+const game = new Core()
+game.bindUi('saveButton', () => game.save(1))
+game.bindUi('titleButton', ({ element, event }) => backToTitle())
+game.bindUi('autoButton', 'auto') // エンジンの操作（auto・skip・hide・log）も結べる
+game.start()
+```
+
+- 結んだ要素を押しても、文は進みません（`data-wtk-action` と同じ）。ボタンの中の要素を押しても、ボタンに結んだ挙動が動きます。
+- 対応は id で覚えます。`start()` の前に結んでよく、シーン遷移で画面テンプレートが入れ替わっても結び直しは要りません。あとから作った要素にも効きます。
+- 関数には `{ element, event }` が渡ります。関数の中でエラーが起きたら、コンソールに出して続けます。
+- 同じ id にもう一度結ぶと、あとの挙動に置き換わります。外すときは `game.unbindUi('saveButton')`。
+- 同じ要素に `data-wtk-action` も付いているときは、id に結んだほうが優先です。
+- `auto`・`skip` を結んだ要素にも、`is-active` クラスと `aria-pressed` が付きます。
+- ゲームパッドの X・Y・LB は `data-wtk-action` のボタンを探して押します。パッドからも押したいオート・隠す・ログのボタンには、`data-wtk-action` を使ってください。
+- `customUI: true`（標準の UI を使わない）のときは効きません。
+
 ### ゲームパッドと十字キー（padNav）
 
 `installPadNav` を呼ぶと、ゲームパッドと矢印キーで遊べるようになります。
