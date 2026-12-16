@@ -1,4 +1,7 @@
 import { CommandHandler, ExecutionContext, ScenarioCommand } from '../core/CommandRegistry'
+import { captureSceneVariables } from '../utils/sceneVariables'
+import { pullSceneVariables } from '../core/sceneBinding'
+import { resolveSaveSummary } from '../utils/saveSlots'
 
 export class SaveHandler implements CommandHandler {
   async execute(command: ScenarioCommand, context: ExecutionContext): Promise<void> {
@@ -7,17 +10,28 @@ export class SaveHandler implements CommandHandler {
     const slot = line.slot || 'auto'
     const name = line.name || `セーブ${slot}`
 
+    // init() やボタンのコールバックなど、<script> の関数が変えたモジュールの変数を先に取り込む。
+    // 取り込まないと、次に {{…}} や if を通るまでの古い値がセーブに入る
+    if (core.sceneBinding && core.sceneFile) pullSceneVariables(core.sceneBinding, core.sceneFile)
+
     const saveData = {
       slot: slot,
       name: name,
       timestamp: new Date().toISOString(),
+      // 一覧に出す要約（<save summary="…"> か、シーンの saveSummary()）
+      summary: resolveSaveSummary(line, core.sceneFile, core.expandVariable?.bind(core)),
       scenarioManager: {
         progress: JSON.parse(JSON.stringify((scenarioManager as any).progress)),
         sceneName: scenarioManager.getSceneName() || core.sceneConfig.name,
         currentIndex: scenarioManager.getIndex(),
         history: scenarioManager.getHistory ? [...scenarioManager.getHistory()] : [],
+        // 選択肢で差し込まれた分岐（sub: true）を含む、今のシナリオ。currentIndex はこの配列の位置を指す
+        scenario: JSON.parse(JSON.stringify(scenarioManager.getScenario() ?? [])),
+        backlog: scenarioManager.getBacklog ? scenarioManager.getBacklog() : [],
       },
       sceneConfig: core.sceneConfig,
+      // シーン変数（<script> から export した値のうち、JSON にできるもの）
+      sceneVariables: captureSceneVariables(core.sceneFile),
       displayedImages: Object.keys(core.displayedImages).reduce((acc: Record<string, any>, key) => {
         if (key !== 'background') {
           acc[key] = {
@@ -43,7 +57,7 @@ export class SaveHandler implements CommandHandler {
     core.store.set(`save_${slot}`, saveData)
 
     if (line.message !== false) {
-      await core.textHandler(`ゲームをセーブしました: ${name}`)
+      await core.textHandler({ content: [`ゲームをセーブしました: ${name}`], log: false })
     }
   }
 }

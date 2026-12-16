@@ -5,13 +5,16 @@ import { ResourceManager } from './resourceManager'
 import { SoundObject } from '../resource/soundObject'
 import engineConfig from '../../engineConfig.json'
 import { sleep } from '../utils/waitUtil'
+import { mergeSceneConfig } from '../utils/sceneConfig'
 import { generateStore } from '../utils/store'
+import { listSaveSlots, summarizeSave } from '../utils/saveSlots'
 import { EventBus } from '../utils/eventBus'
 import { DefaultUIHandler } from './defaultUIHandler'
 import { DomElementHandler } from './domElementHandler'
 import { logError } from '../utils/logger'
 import { CommandRegistry } from './CommandRegistry'
 import { registerBuiltinCommands } from '../commands'
+import { createSceneBinding, pullSceneVariables, pushSceneVariables, assignSceneVariable } from './sceneBinding'
 
 export class Core {
   constructor(options = {}) {
@@ -20,6 +23,7 @@ export class Core {
     this.isAuto = false
     this.isNext = false
     this.isSkip = false
+    this.isClickWaiting = false
     this.onNextHandler = null
     this.sceneFile = {}
     this.sceneConfig = {}
@@ -48,7 +52,7 @@ export class Core {
     this.eventBus = new EventBus()
     // DefaultUIHandlerの登録（customUI: trueの場合はスキップ）
     if (!options.customUI) {
-      DefaultUIHandler.register(this.eventBus, this.drawer, this.gameContainer, this.engineConfig.resolution)
+      DefaultUIHandler.register(this.eventBus, this.drawer, this.gameContainer, () => this.engineConfig.resolution)
     }
   }
 
@@ -77,6 +81,13 @@ export class Core {
     this.commandRegistry.register(tagName, handler)
   }
 
+  // タグの前後に処理を足す公式API（組み込みタグを包むために、ハンドラを差し替えなくてよい）
+  //   const off = game.hookCommand('say', { before(cmd) { … }, after(cmd) { … } })
+  // after はタグの処理が例外で止まっても呼ばれる。<say> は中で <text> の処理を通るので、text のフックも呼ばれる
+  hookCommand(tagName, hook) {
+    return this.commandRegistry.hook(tagName, hook)
+  }
+
   // 全トリガーを解除する（<route>によるシーン遷移時に呼ばれる）
   clearAllTriggers() {
     if (this.triggerHandler) {
@@ -87,8 +98,8 @@ export class Core {
   async start(initScene) {
     try {
       // TODO: ブラウザ用のビルドの場合は、最初にクリックしてもらう
-      // titleタグの内容を書き換える
-      document.title = engineConfig.title
+      // titleタグの内容を書き換える（setConfig で渡したゲームの設定を使う）
+      document.title = this.engineConfig?.title ?? engineConfig.title
       // sceneファイルを読み込む
       await this.loadScene(initScene || 'title')
       // 画面を表示する
@@ -108,9 +119,18 @@ export class Core {
         toggleSkip: () => {
           this.isSkip = !this.isSkip
         },
+        // 画面テンプレートの data-wtk-action ボタン用
+        getState: () => ({ auto: !!this.isAuto, skip: !!this.isSkip }),
+        setAuto: (on) => {
+          this.isAuto = !!on
+        },
+        setSkipMode: (on) => {
+          this.isSkip = !!on
+        },
+        getBacklog: () => this.getBacklog(),
       })
 
-      await this.textHandler('タップでスタート')
+      await this.textHandler({ content: ['タップでスタート'], log: false })
       // BGMを再生する
       await this.soundHandler({
         mode: 'bgm',
@@ -136,19 +156,26 @@ export class Core {
     // ESモジュールの名前空間オブジェクトは外部から書き込み不可なため、プレーンオブジェクトにコピーする
     const moduleNamespace = await import(/* webpackChunkName: "[request]" */ `/src/js/${sceneFileName}.js`)
     this.sceneFile = { ...moduleNamespace }
+    // タグとスクリプトの関数で、同じ変数の値が見えるようにする（#230）
+    this.sceneBinding = createSceneBinding(moduleNamespace)
     // sceneファイルの初期化処理を実行
     if (this.sceneFile.init) {
       this.sceneFile.init(this.getAPIForScript())
     }
     // シナリオの進行状況を初期化
     this.scenarioManager.setScenario(this.sceneFile.scenario, sceneFileName)
-    this.sceneConfig = { ...this.sceneConfig, ...this.sceneFile.sceneConfig }
+    this.sceneConfig = mergeSceneConfig(this.sceneConfig, this.sceneFile.sceneConfig)
   }
 
   // ファイルの存在確認を行う関数
+  // 一度あると分かったファイルは、問い合わせ直さない（画面の切り替えのたびに、テンプレート・背景・BGM へ
+  // 1 往復ずつ増える。遠くのサーバーから開いたとき（VPN・回線の遅い端末）に、切り替えが目に見えて遅くなるため）
   async checkResourceExists(url) {
+    this.knownResources ??= new Set()
+    if (this.knownResources.has(url)) return true
     try {
       const response = await fetch(url, { method: 'HEAD' })
+      if (response.ok) this.knownResources.add(url)
       return response.ok
     } catch (error) {
       return false
@@ -162,9 +189,12 @@ export class Core {
       skipBackground = false, // 背景画像の読み込みをスキップ
     } = options
 
-    // 画面名を設定する。
-    this.scenarioManager.progress.currentScene = sceneConfig.name
-    this.scenarioManager.setSceneName(sceneConfig.name)
+    // 画面名を設定する。<dialog> はシーンの上に重ねるだけなので変えない
+    // （変えると、ダイアログのボタンから <save> したとき、シーンではなくダイアログの name が記録され、ロードで読めない）
+    if (!isDialog) {
+      this.scenarioManager.progress.currentScene = sceneConfig.name
+      this.scenarioManager.setSceneName(sceneConfig.name)
+    }
     // テンプレートの存在確認（ダイアログ以外のみ）
     if (!isDialog && !(await this.checkResourceExists(sceneConfig.template))) {
       console.error(`Template file not found: ${sceneConfig.template}`)
@@ -174,6 +204,12 @@ export class Core {
     if (!this.gameContainer) {
       throw new Error('Game container not found.')
     }
+
+    // 画面の入れ直しの前後に合図を出す。通常画面の screen:load は #gameContainer の中身を置き換えるため、
+    // registerCommand で足した層（3D の描画面など）も外れる。拡張は screen:beforeLoad で後片付けをし、
+    // screen:loaded で新しい画面に付け直す（data.isDialog が true のときは中身を置き換えない）
+    const screenEvent = { template: sceneConfig.template, sceneName: sceneConfig.name, isDialog }
+    await this.eventBus.emit('screen:beforeLoad', screenEvent)
 
     // screen:loadイベントを発行してHTMLの読み込み・パース・DOM注入をDefaultUIHandlerに委譲する
     // テンプレートURLとフォールバック関数を渡すことで、UIフレームワークが独自のfetch/描画処理を実装できる
@@ -200,6 +236,9 @@ export class Core {
       }
       this.drawer.show(this.displayedImages)
     }
+
+    // 新しい画面の要素と背景がそろった後
+    await this.eventBus.emit('screen:loaded', screenEvent)
   }
 
   async runScenario() {
@@ -265,15 +304,18 @@ export class Core {
     }
 
     if (typeof line.wait === 'number') {
-      if (line.wait > 0 || this.isAuto) {
-        const waitTime = line.wait || 1500
+      if (line.wait > 0) {
         // 指定された時間だけ待機
-        await sleep(waitTime)
+        await sleep(line.wait)
+      } else if (this.isAuto) {
+        await this.autoWait(1500)
       }
     } else {
       if (this.isAuto) {
-        // オートモードが有効な場合はデフォルト時間後に自動進行する
-        await sleep(1500)
+        // オートモードが有効な場合はデフォルト時間後に自動進行する。
+        // 待っているあいだにオートが切れたら（ログ・隠す・オートのボタン）、進めずにクリック待ちへ移る。
+        // ログや隠すを閉じてオートが戻れば、クリック待ちはそこで抜ける
+        if (!(await this.autoWait(1500))) await this.clickWait()
       } else {
         // 改行ごとに入力待ち
         await this.clickWait()
@@ -281,10 +323,25 @@ export class Core {
     }
   }
 
+  // オートの待ち。ms 経つかスキップが入ったら true、途中でオートが切れたら false。
+  // ひとつの長い sleep だと、待ち始めたあとにオートを切っても時間が来れば進んでしまうので、細かく刻んで見直す
+  async autoWait(ms, step = 50) {
+    for (let left = ms; left > 0; left -= step) {
+      await sleep(Math.min(step, left))
+      if (this.isSkip) return true
+      if (!this.isAuto) return false
+    }
+    return true
+  }
+
   // クリック待ち処理
+  // 待っているあいだは isClickWaiting が true。入るときに clickWait:start、抜けるときに clickWait:end を出す
+  // （文字送りが終わってクリックを待っていることを、拡張が #waitCircle の見え方を調べずに知れるように）
   async clickWait() {
     this.drawer.setVisibility('#waitCircle', true)
-    return new Promise((resolve) => {
+    this.isClickWaiting = true
+    await this.eventBus.emit('clickWait:start')
+    await new Promise((resolve) => {
       const intervalId = setInterval(() => {
         if (this.isNext || this.isAuto || this.isSkip) {
           this.drawer.setVisibility('#waitCircle', false)
@@ -294,6 +351,8 @@ export class Core {
         }
       }, 500)
     })
+    this.isClickWaiting = false
+    await this.eventBus.emit('clickWait:end')
   }
 
   async sayHandler(line) {
@@ -389,7 +448,7 @@ export class Core {
     // prettier-ignore
     const progressText = line.content.filter((content) => content.type === 'progress')[0]
     if (progressText) {
-      await this.textHandler({ content: progressText.content, name: line.name, wait: 0 })
+      await this.textHandler({ content: progressText.content, name: line.name, wait: 0, log: false })
     }
     // get,post,put,delete属性を処理する
     // header,dataタグは省略可能。子要素を{タグ名: 値}のオブジェクトに変換し、値はmustache記法で変数展開する
@@ -417,7 +476,8 @@ export class Core {
     const findContent = (type) => line.content.filter((content) => content.type === type)[0]?.content || []
     try {
       const response = await fetch(url, fetchOptions)
-      this.sceneFile.res = await response.json().catch(() => null)
+      // sceneFile にだけ書くと、シーンが export let res を持つとき、次の取り込みで元の値に戻ってしまう
+      assignSceneVariable(this.sceneBinding, this.sceneFile, 'res', await response.json().catch(() => null))
       if (response.ok) {
         line.then = findContent('then')
       } else {
@@ -426,7 +486,7 @@ export class Core {
     } catch (error) {
       // ネットワークエラー(オフライン・CORS拒否など)もerrorタグで扱う
       console.error(`HTTP request failed: ${url}`, error)
-      this.sceneFile.res = { error: error.message }
+      assignSceneVariable(this.sceneBinding, this.sceneFile, 'res', { error: error.message })
       line.error = findContent('error')
     }
     if (line.content) {
@@ -459,12 +519,21 @@ export class Core {
 
   executeCode(code) {
     try {
+      const binding = this.sceneBinding ?? createSceneBinding(null)
+      // <script> の関数が書き換えたモジュールの変数を、先に取り込む（#230）
+      pullSceneVariables(binding, this.sceneFile)
       const keys = Object.keys(this.sceneFile).filter((key) => /^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(key))
+      const before = {}
+      keys.forEach((key) => (before[key] = this.sceneFile[key]))
       const declarations = keys.map((key) => `let ${key} = _ctx[${JSON.stringify(key)}];`).join('\n')
       const writeBacks = keys.map((key) => `_ctx[${JSON.stringify(key)}] = ${key};`).join('\n')
       const wrappedCode = `${declarations}\nconst _result = (function() { ${code} })();\n${writeBacks}\nreturn _result;`
       const func = new Function('_ctx', wrappedCode)
-      return func(this.sceneFile)
+      const result = func(this.sceneFile)
+      // このコードで代入した変数をモジュールにも戻し、関数の中で変わった値を取り込み直す
+      pushSceneVariables(binding, this.sceneFile, before)
+      pullSceneVariables(binding, this.sceneFile)
+      return result
     } catch (error) {
       throw new Error(`Error executing code: ${error.message}`)
     }
@@ -564,6 +633,9 @@ export class Core {
         setSaveData: (data) => this.setSaveData(data),
         getSaveList: () => this.getSaveList(),
         deleteSave: (slot) => this.deleteSave(slot),
+        getSlots: () => this.getSaveSlots(),
+        getSlot: (slot) => this.getSaveSlot(slot),
+        hasSave: (slot) => this.hasSave(slot),
       },
       store: this.store,
       playback: {
@@ -596,6 +668,14 @@ export class Core {
     return this.dispatch('load', line)
   }
 
+  /**
+   * ログ（読み返し）の写し。表示した文を古い順に { name, text } で返す。
+   * text は {{…}} を展開し、タグを除いた素の文字列。エンジン自身の案内（セーブの通知など）は含まない
+   */
+  getBacklog() {
+    return this.scenarioManager.getBacklog()
+  }
+
   getSaveData() {
     const saveKeys = Object.keys(this.store).filter((key) => key.startsWith('save_'))
     return saveKeys
@@ -611,6 +691,24 @@ export class Core {
 
   getSaveList() {
     return this.getSaveData()
+  }
+
+  /**
+   * セーブ枠の一覧（新しい順）。{ slot, name, timestamp, sceneName, summary } だけを返す。
+   * summary は <save summary="…"> か、セーブしたシーンの saveSummary() が返したもの
+   */
+  getSaveSlots() {
+    return listSaveSlots(this.store)
+  }
+
+  /** 1 つの枠の要約。無ければ null */
+  getSaveSlot(slot) {
+    return summarizeSave(this.store.get(`save_${slot}`))
+  }
+
+  /** その枠にセーブがあるか */
+  hasSave(slot) {
+    return !!this.store.get(`save_${slot}`)
   }
 
   deleteSave(slot) {

@@ -95,3 +95,136 @@ describe('animateImageAlpha', () => {
     expect(drawCalls.filter((call) => call.id === 'previous').every((call) => call.alpha === 1)).toBe(true)
   })
 })
+
+describe('adjustScale', () => {
+  const originalWindow = (global as any).window
+
+  afterEach(() => {
+    ;(global as any).window = originalWindow
+  })
+
+  // style.setProperty と通常のプロパティの両方を記録する疑似要素
+  const createElement = () => {
+    const props: Record<string, string> = {}
+    const style: any = { setProperty: (name: string, value: string) => (props[name] = value) }
+    return { el: { scrollWidth: 1280, scrollHeight: 720, style } as any, props, style }
+  }
+
+  test('拡大縮小と中央寄せを、transform ではなく translate / scale に入れる', () => {
+    ;(global as any).window = { innerWidth: 1920, innerHeight: 1200 }
+    const { el, props, style } = createElement()
+    const drawer = Object.create(Drawer.prototype) as any
+    drawer.adjustScale(el)
+    // 1920/1280 = 1.5、1200/720 = 1.67 → 1.5。縦に (1200 - 1080) / 2 = 60px 寄せる
+    expect(props.scale).toBe('1.5')
+    expect(props.translate).toBe('0px 60px')
+    expect(props['--wtk-scale']).toBe('1.5')
+    expect(style.transformOrigin).toBe('top left')
+    expect(style.transform).toBeUndefined()
+  })
+
+  test('演出が transform を使っていても、拡大縮小で上書きしない', () => {
+    ;(global as any).window = { innerWidth: 640, innerHeight: 360 }
+    const { el, props, style } = createElement()
+    style.transform = 'translateX(12px) rotate(1deg)'
+    const drawer = Object.create(Drawer.prototype) as any
+    drawer.adjustScale(el)
+    expect(style.transform).toBe('translateX(12px) rotate(1deg)')
+    expect(props.scale).toBe('0.5')
+    expect(props.translate).toBe('0px 0px')
+  })
+})
+
+describe('選択肢の欄のクリック', () => {
+  const originalDocument = (global as any).document
+  const originalWindow = (global as any).window
+
+  afterEach(() => {
+    ;(global as any).document = originalDocument
+    ;(global as any).window = originalWindow
+  })
+
+  // 子要素の出し入れだけを扱う疑似要素
+  class FakeElement {
+    style: Record<string, string> = {}
+    className = ''
+    innerHTML = ''
+    id = ''
+    children: FakeElement[] = []
+    parentNode: FakeElement | null = null
+    onclick: (() => void) | null = null
+    get childElementCount() {
+      return this.children.length
+    }
+    appendChild(child: FakeElement) {
+      child.parentNode = this
+      this.children.push(child)
+      return child
+    }
+    insertBefore(child: FakeElement) {
+      return this.appendChild(child)
+    }
+    removeChild(child: FakeElement) {
+      this.children = this.children.filter((c) => c !== child)
+      child.parentNode = null
+      return child
+    }
+    querySelectorAll(selector: string) {
+      return this.children.filter((c) => selector === '.' + c.className)
+    }
+    addEventListener() {}
+    getContext() {
+      return { fillRect: () => {}, fillStyle: '', canvas: this }
+    }
+  }
+
+  const setup = () => {
+    const interactiveView = new FakeElement()
+    interactiveView.id = 'interactiveView'
+    ;(global as any).window = { innerWidth: 1280, innerHeight: 720 }
+    ;(global as any).document = {
+      createElement: () => new FakeElement(),
+      querySelector: (selector: string) => (selector === '#interactiveView' ? interactiveView : null),
+      getElementById: () => null,
+    }
+    const screenHtml: any = { querySelector: (selector: string) => (selector === '#interactiveView' ? interactiveView : new FakeElement()) }
+    const gameScreen: any = Object.assign(new FakeElement(), { scrollWidth: 1280, scrollHeight: 720 })
+    ;(gameScreen.style as any).setProperty = () => {}
+    const drawer = Object.create(Drawer.prototype) as any
+    drawer.gameScreen = gameScreen
+    drawer.setScreen(screenHtml, { width: 1280, height: 720 })
+    return { drawer, interactiveView }
+  }
+
+  test('画面を読み込んだとき、空の選択肢の欄はクリックを通す', () => {
+    const { interactiveView } = setup()
+    expect(interactiveView.style.pointerEvents).toBe('none')
+  })
+
+  test('選択肢を出している間だけクリックを受け取り、選んだら通す', async () => {
+    const { drawer, interactiveView } = setup()
+    const result = drawer.drawChoices({ content: [{ id: 0, label: 'はい', content: [] }, { id: 1, label: 'いいえ', content: ['B'] }] })
+    const shown = { count: interactiveView.childElementCount, pointer: interactiveView.style.pointerEvents }
+    // 先に選んで選択待ちを終わらせてから確かめる（確認が失敗しても待ちが残らないように）
+    interactiveView.children[1].onclick!()
+    expect(shown).toEqual({ count: 2, pointer: '' })
+    expect(interactiveView.childElementCount).toBe(0)
+    expect(interactiveView.style.pointerEvents).toBe('none')
+    await expect(result).resolves.toEqual({ selectId: 1, onSelect: ['B'] })
+  })
+})
+
+describe('drawName（話者名）', () => {
+  test('文字として入れる。タグを含む値でも HTML として解釈させない', () => {
+    const drawer = Object.create(Drawer.prototype) as any
+    const html = jest.fn()
+    const nameView: any = { textContent: '' }
+    Object.defineProperty(nameView, 'innerHTML', { set: html })
+    drawer.nameView = nameView
+    drawer.drawName('<img src=x onerror=alert(1)>')
+    expect(nameView.textContent).toBe('<img src=x onerror=alert(1)>')
+    expect(html).not.toHaveBeenCalled()
+    drawer.drawName(undefined)
+    expect(nameView.textContent).toBe('')
+  })
+})

@@ -1,5 +1,10 @@
 import { EventBus } from '../utils/eventBus'
 import { Drawer } from './drawer'
+import { buildDialogPrompt } from '../utils/dialogContent'
+import { bindUiActions, isActionKey } from './uiActions'
+import { renderAction } from './dialogActions'
+
+import { loadTemplate, loadTemplateOrEmpty } from './templateLoader'
 
 export class DefaultUIHandler {
   /**
@@ -8,14 +13,19 @@ export class DefaultUIHandler {
    * @param eventBus      - 共有EventBusインスタンス
    * @param drawer        - Drawerインスタンス（キャンバス・テキスト描画）
    * @param gameContainer - ゲームのルートコンテナ要素
-   * @param resolution    - キャンバス初期化に使用するエンジン解像度
+   * @param resolution    - キャンバス初期化に使用するエンジン解像度。関数を渡すと、画面を読み込むたびにその時の値を使う
+   *                         （Core は setConfig で設定を差し替えられるので、関数で渡す）
    */
   static register(
     eventBus: EventBus,
     drawer: Drawer,
     gameContainer: HTMLElement,
-    resolution: { width: number; height: number },
+    resolution: { width: number; height: number } | (() => { width: number; height: number }),
   ): void {
+    const currentResolution = () => (typeof resolution === 'function' ? resolution() : resolution)
+    // 画面テンプレートの data-wtk-action ボタンの札を、今の状態に合わせ直す（input:bind で中身が入る）
+    let syncUiActions = () => {}
+
     // ----------------------------------------------------------------
     // screen:load
     //   テンプレートURLからHTMLを読み込み・パースしてDOMに注入する。
@@ -29,7 +39,8 @@ export class DefaultUIHandler {
       const { template, isDialog, fallbackTemplate } = data
 
       // テンプレートHTMLをフェッチしてパースする
-      const htmlString = await (await fetch(template)).text()
+      // 予備のテンプレートがある画面（<dialog>）は、取れなくても止めずに予備へ切り替える
+      const htmlString = fallbackTemplate ? await loadTemplateOrEmpty(template) : await loadTemplate(template)
       const parser = new DOMParser()
       const doc = parser.parseFromString(htmlString, 'text/html')
 
@@ -60,9 +71,10 @@ export class DefaultUIHandler {
       const styleContent = styleElement ? styleElement.textContent : null
 
       if (!isDialog) {
-        // 既存のスタイルシートを削除する
-        const styleTags = Array.from(document.head.getElementsByTagName('style'))
-        styleTags.forEach((tag) => document.head.removeChild(tag))
+        // 前の画面テンプレートとダイアログのスタイルシートを削除する（エンジンが入れたものだけ。拡張やゲームが足した <style> は残す）
+        document.head
+          .querySelectorAll('style[data-wtk-screen-style], style[data-dialog-style]')
+          .forEach((tag) => document.head.removeChild(tag))
 
         gameContainer.tabIndex = 0
         gameContainer.style.outline = 'none'
@@ -70,11 +82,14 @@ export class DefaultUIHandler {
         gameContainer.innerHTML = mainDiv.innerHTML
 
         // キャンバスと各ビューの参照を初期化する
-        drawer.setScreen(gameContainer, resolution)
+        drawer.setScreen(gameContainer, currentResolution())
+        // 入れ替わったテンプレートのボタンに、オート・スキップの状態を写す
+        syncUiActions()
 
         // テンプレートのスタイルシートを適用する
         if (styleContent) {
           const styleEl = document.createElement('style')
+          styleEl.dataset.wtkScreenStyle = ''
           styleEl.textContent = styleContent
           document.head.appendChild(styleEl)
         }
@@ -174,15 +189,19 @@ export class DefaultUIHandler {
         if (item.type === 'prompt') {
           const promptElement = dialogContainer.querySelector('.dialog-prompt')
           if (promptElement) {
-            promptElement.innerHTML = item.content
-              .map((text: any) => expandVariable(text))
-              .join('\n')
+            // <text> で包んだ書き方（docs/tags/dialog.md）も、文字列だけの書き方も表示する
+            promptElement.innerHTML = buildDialogPrompt(item.content, expandVariable)
           }
         } else if (item.type === 'actions') {
           const buttonContainer = dialogContainer.querySelector('.dialog-buttons')
           if (!buttonContainer) return
+          // <action if> で出さないことになったボタンが、テンプレートにあらかじめ書いてあれば取り除く
+          // （残すと、押しても何も起きないボタンが見えたままになる）
+          ;(item.hiddenIds || []).forEach((id: any) => buttonContainer.querySelector(`#dialog-button-${id}`)?.remove())
           item.content.forEach((action: any) => {
-            action.label = expandVariable(action.label)
+            // action.label は書き換えない（開き直したとき、そのときの値で作り直すため）
+            // image・note・badge・disabled（どれも {{…}} を展開）。無ければ今までどおり label の文字だけ
+            const view = renderAction(action, expandVariable)
             let button = buttonContainer.querySelector(
               `#dialog-button-${action.id}`,
             ) as HTMLButtonElement | null
@@ -193,8 +212,13 @@ export class DefaultUIHandler {
               button.classList.add('dialog-button')
               buttonContainer.appendChild(button)
             }
-            button.innerText = action.label
+            if (view.html !== null) button.innerHTML = view.html
+            else button.innerText = view.label
+            button.disabled = view.disabled
+            button.classList.toggle('is-disabled', view.disabled)
             button.addEventListener('click', () => {
+              // 選べないボタンは押しても閉じない
+              if (view.disabled) return
               // 選択されたアクションのシナリオを追加してダイアログを閉じる
               addScenario(action.content)
               result = action.id
@@ -225,16 +249,29 @@ export class DefaultUIHandler {
       if (inputAbortController) inputAbortController.abort()
       inputAbortController = new AbortController()
       const { signal } = inputAbortController
-      const { onNext, setSkip, toggleAuto, toggleSkip } = data
+      const { onNext, setSkip, toggleAuto, toggleSkip, getState, setAuto, setSkipMode, getBacklog } = data
+      // テンプレートの data-wtk-action ボタン（オート・スキップ・隠す・ログ）。文を進めるクリックより先に受け取る
+      if (getState && setAuto && setSkipMode) {
+        const ui = bindUiActions(
+          gameContainer,
+          { getState, setAuto, setSkip: setSkipMode, getBacklog: getBacklog || (() => []) },
+          signal,
+        )
+        syncUiActions = ui.sync
+      }
       gameContainer.addEventListener(
         'keydown',
         (e: KeyboardEvent) => {
           if (e.key === 'Enter') {
+            // メニューのボタンの上で押した Enter は、そのボタンを押すだけ（文は進めない）
+            if (isActionKey(e)) return
             onNext()
           } else if (e.key === 'Control') {
             toggleSkip()
+            syncUiActions()
           } else if (e.key.toLowerCase() === 'a' && toggleAuto) {
             toggleAuto()
+            syncUiActions()
           }
         },
         { signal },
@@ -244,6 +281,7 @@ export class DefaultUIHandler {
         (e: KeyboardEvent) => {
           if (e.key === 'Control') {
             toggleSkip()
+            syncUiActions()
           }
         },
         { signal },

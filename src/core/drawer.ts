@@ -54,9 +54,13 @@ export class Drawer {
     this.nameView = screenHtml.querySelector('#nameView') as HTMLElement
     this.messageText = screenHtml.querySelector('#messageView') as HTMLElement
     this.interactiveView = screenHtml.querySelector('#interactiveView') as HTMLElement
+    // 選択肢が出ていない空の欄が、下の要素や文字送りのクリックを奪わないようにする
+    this.syncChoicePointer()
 
     // canvasをDOMに追加する
     const canvas = document.createElement('canvas')
+    // 背景とキャラを描く canvas。拡張（3D の層・演出）が探せるように印を付ける
+    canvas.className = 'backgroundCanvas'
     canvas.width = resolution.width || 1280
     canvas.height = resolution.height || 720
     // canvasのコンテキストを取得する
@@ -82,8 +86,10 @@ export class Drawer {
     this.fadeCanvas.height = resolution.height
   }
 
+  // 話者名は文字として入れる（HTML として解釈しない）。
+  // <say name="{{…}}"> で変数の値が入るので、プレイヤーが入力した名前や外から取ってきた文字がタグとして働かないように
   drawName(name: string) {
-    this.nameView.innerHTML = name
+    this.nameView.textContent = name ?? ''
   }
 
   async drawText(text: string, wait: number, containerElement?: HTMLElement) {
@@ -153,6 +159,14 @@ export class Drawer {
       default:
         return document.createElement('span')
     }
+  }
+
+  // 選択肢の欄（#interactiveView）は、中に要素があるときだけクリックを受け取る。
+  // 空のときは pointer-events: none にして、クリックを下の要素（ゲームの画面・文字送り）へ通す
+  syncChoicePointer() {
+    const view = this.interactiveView
+    if (!view) return
+    view.style.pointerEvents = view.childElementCount > 0 ? '' : 'none'
   }
 
   async drawChoices(choices: any): Promise<{ selectId: number; onSelect: any }> {
@@ -232,12 +246,14 @@ export class Drawer {
         this.interactiveView.querySelectorAll('.choice').forEach((element) => {
           element.parentNode?.removeChild(element)
         })
+        this.syncChoicePointer()
         selectId = choice.id
         onSelect = choice.content
         isSelect = true
       }
       this.interactiveView.appendChild(button)
     }
+    this.syncChoicePointer()
 
     // 選択待ち
     return new Promise((resolve) => {
@@ -443,9 +459,14 @@ export class Drawer {
     const offsetX = (viewportWidth - scaledWidth) / 2
     const offsetY = (viewportHeight - scaledHeight) / 2
 
-    // ターゲット要素にスケールと位置を適用
+    // ターゲット要素にスケールと位置を適用する。
+    // transform ではなく個別の CSS プロパティ（translate / scale）を使い、transform を演出（揺れ・回転など）に空けておく。
+    // 合成の順は translate → scale → transform なので、演出の transform は論理解像度の px のまま効く
     targetElement.style.transformOrigin = 'top left'
-    targetElement.style.transform = `translate(${offsetX}px, ${offsetY}px) scale(${scale})`
+    targetElement.style.setProperty('translate', `${offsetX}px ${offsetY}px`)
+    targetElement.style.setProperty('scale', `${scale}`)
+    // 拡張（3D の描画面の画素数合わせなど）が倍率を読めるように、CSS 変数にも置く
+    targetElement.style.setProperty('--wtk-scale', `${scale}`)
   }
 
   setVisibility(name: string, isVisible: boolean) {

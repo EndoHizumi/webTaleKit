@@ -1,5 +1,6 @@
 import { CommandHandler, ExecutionContext, ScenarioCommand } from '../core/CommandRegistry'
 import { ImageObject } from '../resource/ImageObject'
+import { restoreSceneVariables } from '../utils/sceneVariables'
 
 export class LoadHandler implements CommandHandler {
   async execute(command: ScenarioCommand, context: ExecutionContext): Promise<void> {
@@ -22,12 +23,22 @@ export class LoadHandler implements CommandHandler {
 
     // シーンとプログレスを復元
     await core.loadScene(sceneName)
+    // シーン変数を保存したときの値に戻す（loadScene で初期値に戻っているため、その後で）。
+    // sceneVariables のない古いセーブでは何もしない
+    restoreSceneVariables(core.sceneFile, saveData.sceneVariables, core.sceneBinding)
     await core.loadScreen(saveData.sceneConfig, { skipBackground: true, skipBgm: true })
 
     // 読んだところまで復元
+    // 選択肢の分岐の途中でセーブしたときも同じ位置に戻れるよう、差し込まれた分岐ごとシナリオを戻す。
+    // scenario のない古いセーブでは、loadScene で読み直した元のシナリオのまま
+    if (Array.isArray(saveData.scenarioManager.scenario)) {
+      scenarioManager.setScenario(saveData.scenarioManager.scenario, sceneName)
+    }
     scenarioManager.setSceneName(saveData.scenarioManager.sceneName)
     scenarioManager.setIndex(saveData.scenarioManager.currentIndex)
-    scenarioManager.setHistory(saveData.scenarioManager.history || [])
+    scenarioManager.replaceHistory(saveData.scenarioManager.history || [])
+    // ログ（古いセーブには無いので、そのときは空にする）
+    if (scenarioManager.replaceBacklog) scenarioManager.replaceBacklog(saveData.scenarioManager.backlog)
     ;(scenarioManager as any).progress = { ...(scenarioManager as any).progress, ...saveData.scenarioManager.progress }
 
     // 画面の復元
@@ -64,7 +75,7 @@ export class LoadHandler implements CommandHandler {
     drawer.show(core.displayedImages)
 
     if (line.message !== false) {
-      await core.textHandler(`ゲームをロードしました: ${saveData.name}`)
+      await core.textHandler({ content: [`ゲームをロードしました: ${saveData.name}`], log: false })
     }
   }
 }

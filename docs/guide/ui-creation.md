@@ -378,9 +378,126 @@ document.getElementById('load-button').addEventListener('click', () => {
 });
 ```
 
+### シーン遷移で画面が入れ直されるとき
+
+`<route>` でシーンが変わるたびに、エンジンは画面テンプレートを読み直し、`#gameContainer` の中身を置き換えます。`registerCommand` などで `#gameContainer` に足した要素（3D の描画面など）も外れるので、前後に出る合図で付け直してください。
+
+| イベント | 出るとき |
+| --- | --- |
+| `screen:beforeLoad` | 画面を入れ直す直前 |
+| `screen:loaded` | 新しい画面の要素と背景がそろった後 |
+
+どちらも `{ template, sceneName, isDialog }` を受け取ります。`isDialog` が `true` のとき（ダイアログの読み込み）は、`#gameContainer` の中身は置き換わりません。
+
+```javascript
+game.eventBus.on('screen:loaded', ({ isDialog }) => {
+  if (isDialog) return
+  // 描画面は作り直さず、新しい画面に差し直す
+  if (!layer.isConnected) game.gameContainer.insertBefore(layer, document.getElementById('messageWindow'))
+})
+```
+
+### メニューのボタン（オート・スキップ・隠す・ログ）
+
+画面テンプレートの要素に `data-wtk-action` を付けると、エンジンがその操作につなぎます。押しても文は進みません。
+
+```html
+<div class="game-menu" data-wtk-hide>
+  <button data-wtk-action="log">ログ</button>
+  <button data-wtk-action="auto">オート</button>
+  <button data-wtk-action="skip">スキップ</button>
+  <button data-wtk-action="hide">隠す</button>
+</div>
+```
+
+| 値 | 動き |
+| --- | --- |
+| `auto` | オート（自動で進む）を切り替える |
+| `skip` | スキップ（早送り）を切り替える |
+| `hide` | `#messageWindow`・`#interactiveView`・`data-wtk-hide` を付けた要素を隠し、次のクリックで戻す（そのクリックでは文を進めない） |
+| `log` | 読み返しの窓（`core.getBacklog()` の内容）を開く |
+
+- オート・スキップが入っているあいだ、そのボタンには `is-active` クラスと `aria-pressed="true"` が付きます（キー操作で切り替えたときも）。オートとスキップは同時には入りません。
+- ログの窓は `<dialog class="wtk-backlog">`（`showModal` で開き、Esc や窓の外のクリックでも閉じる。背景は `::backdrop`）・`.wtk-backlog-panel`・`.wtk-backlog-title`・`.wtk-backlog-list`・`.wtk-backlog-item`・`.wtk-backlog-name`・`.wtk-backlog-text`・`.wtk-backlog-close` でできています。最低限の見た目はエンジンが付けますが、テンプレートの CSS で上書きできます。ログや「隠す」のあいだはオートが止まり、閉じると戻ります。
+
+```css
+.game-menu button.is-active { background: gold; color: #222; }
+.wtk-backlog-panel { background: rgba(10, 14, 40, 0.95); border: 2px solid #fff; }
+```
+
+### ゲームパッドと十字キー（padNav）
+
+`installPadNav` を呼ぶと、ゲームパッドと矢印キーで遊べるようになります。
+
+```javascript
+import { installPadNav } from 'webtalekit/src/core/padNav'
+
+installPadNav({
+  container: game.gameContainer,
+  layers: ['#myConfirm'], // エンジンの窓より手前に調べる、ゲーム独自の窓（省略可）
+  start: '#menu [data-sys="title"]', // Start で押すボタン（省略可）
+})
+```
+
+| パッド | 動き |
+| --- | --- |
+| A | 決定・文を進める（Enter） |
+| B | 閉じる（Escape。`<dialog>` は閉じ、ほかの窓は `[data-close]`・`[data-no]` のボタンを押す） |
+| 十字キー・左スティック | 窓の中のボタンを選ぶ（矢印キー） |
+| X / Y / LB | `data-wtk-action` の `auto`・`hide`・`log` のボタンを押す |
+| RB | 押しているあいだスキップ |
+| Start | `start` で指定したボタンを押す |
+
+- ボタンの番号は、ブラウザの標準配置（`Gamepad.mapping === "standard"`）のものです。
+- 矢印キーで選ぶのは、いちばん手前に開いている窓の中のボタンです。窓は `layers`、`.wtk-backlog`、`dialog[open]`、`#interactiveView`（選択肢）の順に探します。押した向きにある、いちばん近いボタンへ移ります。
+- 選んでいるボタンには `wtk-pad-focus` の class が付きます（マウスやタッチを使うと外れます）。
+- ゲームパッドの機能は、安全な接続（HTTPS か localhost）でしか使えません。
+
+### 組み込みタグの前後に処理を足す（hookCommand）
+
+`registerCommand` で組み込みのタグを上書きしなくても、`hookCommand` でタグの前後に処理を足せます。元の処理はエンジンのものがそのまま動きます。
+
+```javascript
+// コルネイユの台詞のあいだだけ口パクさせる
+const off = game.hookCommand('say', {
+  before(cmd) {
+    if (cmd.name === 'コルネイユ') lipSync.start(cmd.content)
+  },
+  after() {
+    lipSync.stop()
+  },
+})
+// off() で外せる
+```
+
+- `before`・`after` は `(command, context)` を受け取ります。Promise を返すと、終わるまで待ちます。
+- `after` は、タグの処理が例外で止まっても呼ばれます。
+- 同じタグに複数足すと、`before` は足した順、`after` はその逆の順に呼ばれます。
+- `if` 属性で飛ばされたタグでは、どちらも呼ばれません。
+- `<say>` は中で `<text>` の処理を通るので、`text` に足したフックは台詞のときも呼ばれます。
+
+### クリック待ちに入ったことを知る
+
+文を出し終えてクリックを待っているあいだ、`game.isClickWaiting` が `true` になります。待ちに入るときに `clickWait:start`、抜けるときに `clickWait:end` が出ます。
+
+```javascript
+game.eventBus.on('clickWait:start', () => indicator.classList.add('ready'))
+game.eventBus.on('clickWait:end', () => indicator.classList.remove('ready'))
+```
+
+### 背景の canvas
+
+背景とキャラクターを描く canvas には `backgroundCanvas` の class が付いています（フェード用は `fadeCanvas`）。
+
+```javascript
+const bg = game.gameContainer.querySelector(':scope > canvas.backgroundCanvas')
+```
+
 ## レスポンシブ対応
 
 ### 自動スケーリング
+
+エンジンは `#gameContainer` を、ウィンドウに合わせて自動で拡大縮小・中央寄せします。使うのは CSS の個別プロパティ `scale` と `translate` で、`transform` は使いません。`#gameContainer` やその中の要素の `transform` は、揺れや回転などの演出に自由に使えます（演出の `transform` は論理解像度の px のまま効きます）。今の倍率は CSS 変数 `--wtk-scale` で読めます。
 
 ```css
 #game-container {
