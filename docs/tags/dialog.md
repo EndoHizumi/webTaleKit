@@ -45,7 +45,7 @@
 </prompt>
 ```
 
-`<text>` は 1 つずつ `<div class="dialog-prompt-line">` に入れて表示します（1 行ずつ並びます）。`<text>` で包まずに `<prompt>{{message}}</prompt>` と書くこともでき、その場合は展開した文字列を HTML としてそのまま入れます。
+`<text>` は 1 つずつ `<div class="dialog-prompt-line">` に入れて表示します（1 行ずつ並びます）。`<text>` で包まずに <span v-pre>`<prompt>{{message}}</prompt>`</span> と書くこともでき、その場合は展開した文字列を HTML としてそのまま入れます。
 
 ### actions 要素
 
@@ -58,9 +58,9 @@
 | image | string | × | ボタンに入れる画像の URL |
 | note | string | × | 見出しの下に出す補足の文 |
 | badge | string | × | ボタンの隅などに出す札の文字 |
-| disabled | string | × | 選べない状態にする。値（`{{…}}` を展開したもの）が `false`・`0`・`null`・`undefined` 以外なら選べない |
+| disabled | string | × | 選べない状態にする。値（<span v-pre>`{{…}}`</span> を展開したもの）が `false`・`0`・`null`・`undefined` 以外なら選べない |
 
-どの属性も `{{…}}` を展開します。
+どの属性も <span v-pre>`{{…}}`</span> を展開します。
 
 `image`・`note`・`badge` のどれかがあると、ボタンの中身は次の形になります（文字はエスケープされます）。どれも無ければ、今までどおり `label` の文字だけです。
 
@@ -90,7 +90,7 @@
 </action>
 ```
 
-`prompt` と `label` の `{{式}}` は、ダイアログを開くたびに展開し直します（`jump` などで同じダイアログを開き直すと、そのときの値で表示されます）。
+`prompt` と `label` の <span v-pre>`{{式}}`</span> は、ダイアログを開くたびに展開し直します（`jump` などで同じダイアログを開き直すと、そのときの値で表示されます）。
 
 ```html
 <actions>

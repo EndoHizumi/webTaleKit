@@ -147,7 +147,7 @@ const playerName = "太郎";
 </script>
 ```
 
-変数は `{{変数名}}` の形式で参照できます（mustache記法）。
+変数は <span v-pre>`{{変数名}}`</span> の形式で参照できます（mustache記法）。
 
 ## 初心者へのアドバイス
 
