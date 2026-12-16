@@ -115,6 +115,13 @@ describe('Drawer.drawText のページ送り', () => {
     expect(visible(view)).toBe('お。')
   })
 
+  test('英文の折り返しで、ページの頭に半角スペースを持ち越さない', async () => {
+    const { drawer, view, pages } = setup(5)
+    await drawer.drawText('abcde fgh', 0)
+    expect(pages).toEqual(['abcde'])
+    expect(visible(view)).toBe('fgh')
+  })
+
   test('前の区切りの文字が残っていれば、区切りの頭で送る', async () => {
     const { drawer, view, pages } = setup(5)
     await drawer.drawText('あいうえお', 0)

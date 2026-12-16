@@ -161,6 +161,8 @@ export class Drawer {
           element.appendChild(textNode)
           addRubyText(element)
           nodeStart += keep
+          // 英文の折り返しで行末に残っていた半角スペースを、ページの頭に持ち越さない（ルビの中は触らない）
+          if (!isRuby) while (chars[nodeStart] === ' ' && nodeStart < chars.length - 1) nodeStart++
           i = nodeStart
           // ページを送ったクリックで、次のページまで一気に出さない
           flush = false
