@@ -1,5 +1,6 @@
 /**
  * 画面テンプレートのボタン（data-wtk-action）を、エンジンの操作につなぐ。
+ * 要素の id に挙動を結ぶ口（core.bindUi）もここで受ける。
  *
  *   <button data-wtk-action="auto">オート</button>
  *   <button data-wtk-action="skip">スキップ</button>
@@ -16,11 +17,33 @@ import type { BacklogEntry } from './scenarioManager'
 export const UI_ACTIONS = ['auto', 'skip', 'hide', 'log'] as const
 export type UiAction = (typeof UI_ACTIONS)[number]
 
+/**
+ * 要素の id に結ぶ挙動。エンジンの操作の名前（auto・skip・hide・log）か、ゲームが書いた関数。
+ * core.bindUi('saveButton', () => game.save(1)) のように登録する
+ */
+export type UiBehavior = UiAction | ((ctx: { element: HTMLElement; event: Event }) => void)
+export type UiBindings = Map<string, UiBehavior>
+
 export interface UiActionHost {
   getState(): { auto: boolean; skip: boolean }
   setAuto(on: boolean): void
   setSkip(on: boolean): void
   getBacklog(): BacklogEntry[]
+  /** id と挙動の対応（core.bindUi で登録したもの）。押されるたびに読むので、あとから足した分も効く */
+  getBindings?(): UiBindings
+}
+
+/**
+ * 押された場所から外へたどり、id が結ばれている最初の要素を返す（ボタンの中の <span> を押しても、ボタンが見つかる）。
+ * container の外までは探さない
+ */
+export function findBound(container: any, target: any, bindings?: UiBindings): { element: any; behavior: UiBehavior } | null {
+  if (!bindings || !bindings.size) return null
+  for (let n = target; n; n = n.parentElement) {
+    if (n.id && bindings.has(n.id)) return { element: n, behavior: bindings.get(n.id) as UiBehavior }
+    if (n === container) break
+  }
+  return null
 }
 
 /** 隠す対象（エンジンがインラインで visibility を書く要素もあるので、インラインで上書きして戻す） */
@@ -60,18 +83,27 @@ const DEFAULT_STYLE = `
  * ゲームコンテナにも届くので、文を進める側はこれが true のとき何もしない（ボタンが働き、文も 1 つ進む、を防ぐ）。
  * スクリプトが送ったキー（isTrusted が false。padNav の A ボタンなど）はブラウザが click を出さないので、対象にしない
  */
-export function isActionKey(e: { isTrusted?: boolean; target?: any }): boolean {
-  return !!e.isTrusted && !!e.target?.closest?.('[data-wtk-action]')
+export function isActionKey(e: { isTrusted?: boolean; target?: any }, container?: any, bindings?: UiBindings): boolean {
+  if (!e.isTrusted) return false
+  return !!e.target?.closest?.('[data-wtk-action]') || !!findBound(container, e.target, bindings)
 }
 
-/** オート・スキップのボタンの札を、今の状態に合わせる */
-export function syncActionButtons(container: ParentNode, state: { auto: boolean; skip: boolean }): void {
-  for (const [action, on] of [['auto', state.auto], ['skip', state.skip]] as const) {
-    container.querySelectorAll(`[data-wtk-action="${action}"]`).forEach((el: any) => {
-      el.classList?.toggle('is-active', !!on)
-      el.setAttribute?.('aria-pressed', String(!!on))
-    })
+/** オート・スキップのボタンの札を、今の状態に合わせる（id で auto・skip に結んだ要素も） */
+export function syncActionButtons(container: ParentNode, state: { auto: boolean; skip: boolean }, bindings?: UiBindings): void {
+  const mark = (el: any, on: boolean) => {
+    el.classList?.toggle('is-active', !!on)
+    el.setAttribute?.('aria-pressed', String(!!on))
   }
+  for (const [action, on] of [['auto', state.auto], ['skip', state.skip]] as const) {
+    container.querySelectorAll(`[data-wtk-action="${action}"]`).forEach((el: any) => mark(el, on))
+  }
+  bindings?.forEach((behavior, id) => {
+    if (behavior !== 'auto' && behavior !== 'skip') return
+    // id は 1 つのはずだが、セレクタに書けない文字が入っていても落ちないよう、全要素から id で探す
+    container.querySelectorAll('*').forEach((el: any) => {
+      if (el.id === id) mark(el, behavior === 'auto' ? state.auto : state.skip)
+    })
+  })
 }
 
 // 窓の上の操作を、ゲーム（文を進めるクリックやキー）に届かせない
@@ -83,7 +115,7 @@ const SHIELD_EVENTS = ['click', 'mousedown', 'mouseup', 'pointerdown', 'pointeru
  */
 export function bindUiActions(container: HTMLElement, host: UiActionHost, signal?: AbortSignal): { sync: () => void; run: (a: UiAction) => void } {
   const doc = container.ownerDocument || (globalThis as any).document
-  const sync = () => syncActionButtons(container, host.getState())
+  const sync = () => syncActionButtons(container, host.getState(), host.getBindings?.())
 
   // ログや隠すのあいだはオートを止め、閉じたら戻す
   let resumeAuto = false
@@ -172,13 +204,27 @@ export function bindUiActions(container: HTMLElement, host: UiActionHost, signal
   }
 
   const onPress = (e: Event) => {
-    const btn = (e.target as any)?.closest?.('[data-wtk-action]')
+    // id に結んだ挙動（core.bindUi）を先に見る。無ければ data-wtk-action
+    const bound = findBound(container, e.target, host.getBindings?.())
+    const btn = bound ? bound.element : (e.target as any)?.closest?.('[data-wtk-action]')
     if (!btn || !container.contains(btn)) return
-    const action = btn.getAttribute('data-wtk-action') as UiAction
-    if (!UI_ACTIONS.includes(action)) return
+    const behavior: UiBehavior = bound ? bound.behavior : (btn.getAttribute('data-wtk-action') as UiAction)
+    if (typeof behavior !== 'function' && !UI_ACTIONS.includes(behavior)) return
     // 文を進めるクリック（ゲームコンテナの bubble）に届かせない
     e.stopPropagation()
     if (e.type === 'click') {
+      if (typeof behavior === 'function') {
+        // ゲームが書いた関数。ここで落ちても、ほかのボタンや文送りを巻き込まない
+        try {
+          behavior({ element: btn, event: e })
+        } catch (err) {
+          console.error(`[WebTaleKit] bindUi("${btn.id}") の処理でエラーが起きました`, err)
+        }
+        sync()
+        if ((e as any).detail > 0) container.focus?.()
+        return
+      }
+      const action = behavior
       run(action)
       // マウス・タッチで押したときは、フォーカスをゲームへ戻す（ボタンに残ると、次の Enter が文を進めずボタンを押し直す）。
       // キーボードで押したとき（detail が 0）は、続けて押せるようボタンに残す

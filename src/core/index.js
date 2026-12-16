@@ -12,6 +12,7 @@ import { EventBus } from '../utils/eventBus'
 import { DefaultUIHandler } from './defaultUIHandler'
 import { DomElementHandler } from './domElementHandler'
 import { logError } from '../utils/logger'
+import { UI_ACTIONS } from './uiActions'
 import { CommandRegistry } from './CommandRegistry'
 import { registerBuiltinCommands } from '../commands'
 import { createSceneBinding, pullSceneVariables, pushSceneVariables, assignSceneVariable } from './sceneBinding'
@@ -27,6 +28,8 @@ export class Core {
     this.onNextHandler = null
     this.sceneFile = {}
     this.sceneConfig = {}
+    // 画面の要素の id と挙動の対応（bindUi で登録する）
+    this.uiBindings = new Map()
     this.engineConfig = engineConfig
     // CommandRegistryの初期化（タグ→ハンドラのマッピングを登録制で管理する）
     this.commandRegistry = new CommandRegistry()
@@ -128,6 +131,8 @@ export class Core {
           this.isSkip = !!on
         },
         getBacklog: () => this.getBacklog(),
+        // core.bindUi で id に結んだ挙動
+        getUiBindings: () => this.uiBindings,
       })
 
       await this.textHandler({ content: ['タップでスタート'], log: false })
@@ -674,6 +679,28 @@ export class Core {
    */
   getBacklog() {
     return this.scenarioManager.getBacklog()
+  }
+
+  /**
+   * 画面テンプレートの要素の id に、挙動を結ぶ。押しても文は進まない。
+   *   game.bindUi('saveButton', () => game.save(1))   // ゲームが書いた関数（{ element, event } を受け取る）
+   *   game.bindUi('autoButton', 'auto')               // エンジンの操作（auto・skip・hide・log）
+   * 対応は id で覚えるので、start() の前でも、画面テンプレートが入れ替わったあとでも効く。
+   * 同じ id にもう一度結ぶと、あとの挙動に置き換わる
+   */
+  bindUi(id, behavior) {
+    if (typeof id !== 'string' || !id) throw new Error('bindUi: id は空でない文字列で指定してください')
+    if (typeof behavior !== 'function' && !UI_ACTIONS.includes(behavior)) {
+      throw new Error(`bindUi("${id}"): 挙動は関数か、${UI_ACTIONS.join('・')} のどれかで指定してください`)
+    }
+    this.uiBindings.set(id.replace(/^#/, ''), behavior)
+    return this
+  }
+
+  /** bindUi で結んだ挙動を外す */
+  unbindUi(id) {
+    this.uiBindings.delete(String(id).replace(/^#/, ''))
+    return this
   }
 
   getSaveData() {
