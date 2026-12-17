@@ -2,6 +2,7 @@ import { CommandHandler, ExecutionContext, ScenarioCommand } from '../core/Comma
 import { captureSceneVariables } from '../utils/sceneVariables'
 import { pullSceneVariables } from '../core/sceneBinding'
 import { resolveSaveSummary } from '../utils/saveSlots'
+import { isFalseAttr } from '../utils/attr'
 
 export class SaveHandler implements CommandHandler {
   async execute(command: ScenarioCommand, context: ExecutionContext): Promise<void> {
@@ -56,7 +57,7 @@ export class SaveHandler implements CommandHandler {
 
     core.store.set(`save_${slot}`, saveData)
 
-    if (line.message !== false) {
+    if (!isFalseAttr(line.message)) {
       await core.textHandler({ content: [`ゲームをセーブしました: ${name}`], log: false })
     }
   }

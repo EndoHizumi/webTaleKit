@@ -1,4 +1,5 @@
 import { CommandHandler, ExecutionContext, ScenarioCommand } from '../core/CommandRegistry'
+import { isFalseAttr } from '../utils/attr'
 import { ImageObject } from '../resource/ImageObject'
 import { restoreSceneVariables } from '../utils/sceneVariables'
 
@@ -74,7 +75,7 @@ export class LoadHandler implements CommandHandler {
 
     drawer.show(core.displayedImages)
 
-    if (line.message !== false) {
+    if (!isFalseAttr(line.message)) {
       await core.textHandler({ content: [`ゲームをロードしました: ${saveData.name}`], log: false })
     }
   }

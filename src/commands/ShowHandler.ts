@@ -10,8 +10,10 @@ export class ShowHandler implements CommandHandler {
       line[item] = core.expandVariable(line[item])
     })
     // 表示する画像の情報を管理オブジェクトに追加
-    const modeList: Record<string, string> = { bg: 'background', cutin: '', chara: '', cg: 'background', effect: 'effect' }
-    const key = Object.keys(modeList).includes(line.mode) ? modeList[line.mode] : line.name || line.src.split('/').pop()
+    // bg・cg・effect は決まったキーに入れる。cutin・chara・mode なしは name（無ければファイル名）で持つ。
+    // 以前は cutin・chara を空文字のキーで持っていたので、<hide name="…"> で消せなかった（#321）
+    const fixedKeys: Record<string, string> = { bg: 'background', cg: 'background', effect: 'effect' }
+    const key = fixedKeys[line.mode] || line.name || (line.src ? String(line.src).split('/').pop() : '')
     // 画像の表示位置を設定するための画面上の基準点を定義
     const baseLine = engineConfig.resolution.height / 2
     const centerPoint: Record<string, { x: number; y: number }> = {
@@ -24,7 +26,7 @@ export class ShowHandler implements CommandHandler {
     const sourceImage = core.displayedImages[key]
     const activeImage = sourceImage
       ? { ...sourceImage, pos: { ...sourceImage.pos }, size: { ...sourceImage.size } }
-      : { image: null, pos: { x: 0, y: 0 }, size: { width: 0, height: 0 }, look: '', entry: '', 'z-index': 0 }
+      : { image: null, pos: { x: 0, y: 0 }, size: { width: 0, height: 0 }, look: '', entry: '', 'z-index': 0, mode: '' }
     // srcが指定されておらず既存画像がある場合はそのまま再利用し、srcが変わった場合のみ読み込み直す
     const resolvedSrc = line.src || activeImage.src
     if (!activeImage.image || (line.src && activeImage.src !== line.src)) {
@@ -57,6 +59,8 @@ export class ShowHandler implements CommandHandler {
     activeImage.look = line.look || activeImage.look || ''
     activeImage.entry = line.entry || activeImage.entry || ''
     activeImage['z-index'] = line['z-index'] || activeImage['z-index'] || 0
+    // どの mode で出したかを覚えておく（<hide mode="cutin"> と、CG を重ねて出したときの判定に使う）
+    activeImage.mode = line.mode || activeImage.mode || ''
 
     // line.modeが'cutin'の場合、center:middleのエイリアスを強制する
     if (line.mode === 'cutin') {
@@ -65,8 +69,11 @@ export class ShowHandler implements CommandHandler {
 
     // line.modeが'cg'の場合、表示済み画像を一時的に保存して、表示する画像を背景画像として設定する
     if (line.mode === 'cg') {
-      core.tempImages = { ...core.displayedImages }
-      core.displayedImages = { background: line.src }
+      // CG を出している間にもう一度 CG を出したときは、控えを上書きしない（戻す先が CG 自身になってしまう）
+      if (sourceImage?.mode !== 'cg') {
+        core.tempImages = { ...core.displayedImages }
+      }
+      core.displayedImages = {}
       activeImage.size = { width: engineConfig.resolution.width, height: engineConfig.resolution.height }
     }
 
