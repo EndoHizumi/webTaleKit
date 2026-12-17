@@ -3,6 +3,7 @@ import { captureSceneVariables } from '../utils/sceneVariables'
 import { pullSceneVariables } from '../core/sceneBinding'
 import { resolveSaveSummary } from '../utils/saveSlots'
 import { isFalseAttr } from '../utils/attr'
+import { serializeImages } from '../utils/imageState'
 
 export class SaveHandler implements CommandHandler {
   async execute(command: ScenarioCommand, context: ExecutionContext): Promise<void> {
@@ -33,19 +34,13 @@ export class SaveHandler implements CommandHandler {
       sceneConfig: core.sceneConfig,
       // シーン変数（<script> から export した値のうち、JSON にできるもの）
       sceneVariables: captureSceneVariables(core.sceneFile),
-      displayedImages: Object.keys(core.displayedImages).reduce((acc: Record<string, any>, key) => {
-        if (key !== 'background') {
-          acc[key] = {
-            src: core.displayedImages[key].image?.src || null,
-            pos: core.displayedImages[key].pos,
-            size: core.displayedImages[key].size,
-            look: core.displayedImages[key].look,
-            entry: core.displayedImages[key].entry,
-          }
-        }
-        return acc
-      }, {}),
+      // 背景は backgroundImage に分けて入れる（前からの形）
+      displayedImages: serializeImages(core.displayedImages, ['background']),
       backgroundImage: core.displayedImages.background?.image?.getImage()?.src || null,
+      // 背景を <show mode="cg"> で出しているか。ロード後も <hide mode="cg"> で戻せるように
+      backgroundMode: core.displayedImages.background?.mode || '',
+      // CG を出している間の、CG の前の画面の控え（背景と立ち絵）。CG を出していないときは空
+      tempImages: core.displayedImages.background?.mode === 'cg' ? serializeImages(core.tempImages) : {},
       usedSounds: Object.keys(core.usedSounds).reduce((acc: Record<string, any>, key) => {
         acc[key] = {
           src: core.usedSounds[key].audio?.src || null,

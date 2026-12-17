@@ -1,5 +1,6 @@
 import { CommandHandler, ExecutionContext, ScenarioCommand } from '../core/CommandRegistry'
 import { isFalseAttr } from '../utils/attr'
+import { restoreImages } from '../utils/imageState'
 import { ImageObject } from '../resource/ImageObject'
 import { restoreSceneVariables } from '../utils/sceneVariables'
 
@@ -43,29 +44,27 @@ export class LoadHandler implements CommandHandler {
     ;(scenarioManager as any).progress = { ...(scenarioManager as any).progress, ...saveData.scenarioManager.progress }
 
     // 画面の復元
+    const loadImage = (src: string) => new ImageObject().setImageAsync(src)
+    const screenSize = () => ({
+      width: core.gameContainer.clientWidth,
+      height: core.gameContainer.clientHeight,
+    })
     core.displayedImages = {}
     if (saveData.backgroundImage) {
-      const background = await new ImageObject().setImageAsync(saveData.backgroundImage)
       core.displayedImages['background'] = {
-        image: background,
-        size: {
-          width: core.gameContainer.clientWidth,
-          height: core.gameContainer.clientHeight,
-        },
+        image: await loadImage(saveData.backgroundImage),
+        src: saveData.backgroundImage,
+        size: screenSize(),
+        // CG を出したままセーブしたときは 'cg'（古いセーブには無い）
+        mode: saveData.backgroundMode || '',
       }
     }
-
-    for (const [key, imageData] of Object.entries<any>(saveData.displayedImages)) {
-      if (imageData.src) {
-        const image = await new ImageObject().setImageAsync(imageData.src)
-        core.displayedImages[key] = {
-          image: image,
-          pos: imageData.pos,
-          size: imageData.size,
-          look: imageData.look,
-          entry: imageData.entry,
-        }
-      }
+    // 立ち絵・カットインなど（重ね順と、どの mode で出したかも戻す）
+    Object.assign(core.displayedImages, await restoreImages(saveData.displayedImages, loadImage))
+    // CG の前の画面の控え。<hide mode="cg"> で元の背景と立ち絵に戻せるようにする（古いセーブには無いので、そのときは空）
+    core.tempImages = await restoreImages(saveData.tempImages, loadImage)
+    if (core.tempImages.background && !core.tempImages.background.size) {
+      core.tempImages.background.size = screenSize()
     }
 
     // BGMの復元
