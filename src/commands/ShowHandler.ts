@@ -1,4 +1,5 @@
 import { CommandHandler, ExecutionContext, ScenarioCommand } from '../core/CommandRegistry'
+import { applyEffect, ImageEffect } from '../utils/imageState'
 
 export class ShowHandler implements CommandHandler {
   async execute(command: ScenarioCommand, context: ExecutionContext): Promise<void> {
@@ -34,7 +35,11 @@ export class ShowHandler implements CommandHandler {
         throw new Error(`[ShowHandler] src is required: no src specified and no existing image found for key "${key}"`)
       }
       activeImage.image = await core.getImageObject({ ...line, src: resolvedSrc })
+      // 画像を読み直したので、前の画像に掛けていた効果は引き継がない
+      activeImage.effects = []
     }
+    // 掛けた効果を順に覚えておく（セーブに入れて、ロードで掛け直す）。元の配列は書き換えない
+    activeImage.effects = [...(activeImage.effects || [])]
     activeImage.src = resolvedSrc
     // 画像の表示位置を設定（座標指定がある場合はそれを優先、ない場合はdisplayImages.posの値を参照して設定）
     activeImage.pos.x = line.x || activeImage.pos.x || 0
@@ -91,10 +96,18 @@ export class ShowHandler implements CommandHandler {
       activeImage.pos.y = baseLines[pos[1] || 'middle'] - activeImage.size.height / 2
     }
 
-    if (line.sepia) activeImage.image.setSepia(line.sepia)
-    if (line.mono) activeImage.image.setMonochrome(line.mono)
-    if (line.blur) activeImage.image.setBlur(line.blur)
-    if (line.opacity) activeImage.image.setOpacity(line.opacity)
+    const effects: ImageEffect[] = [
+      ['sepia', line.sepia],
+      ['mono', line.mono],
+      ['blur', line.blur],
+      ['opacity', line.opacity],
+    ]
+    effects
+      .filter(([, value]) => value)
+      .forEach((effect) => {
+        applyEffect(activeImage.image, effect)
+        activeImage.effects.push(effect)
+      })
 
     core.displayedImages[key] = activeImage
 

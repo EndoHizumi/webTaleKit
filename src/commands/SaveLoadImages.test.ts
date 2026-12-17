@@ -15,7 +15,11 @@ class MockImage {
 }
 ;(global as any).Image = MockImage
 ;(global as any).document = {
-  createElement: () => ({ getContext: () => null }),
+  // canvas の代わり。掛かっているフィルタ（ctx.filter）と透明度（ctx.globalAlpha）だけ覚える
+  createElement: () => {
+    const ctx = { filter: 'none', globalAlpha: 1, drawImage() {}, save() {}, restore() {}, scale() {} }
+    return { getContext: () => ctx }
+  },
 }
 
 import { SaveHandler } from './SaveHandler'
@@ -73,6 +77,7 @@ async function makeGame() {
 }
 
 const srcOf = (entry: any) => entry.image.getImage().src
+const ctxOf = (entry: any) => entry.image.ctx
 
 describe('セーブ → ロードで画像が戻る（#321）', () => {
   test('立ち絵の src がセーブに入り、ロードで戻る。<hide name> で消せる', async () => {
@@ -145,6 +150,60 @@ describe('セーブ → ロードで画像が戻る（#321）', () => {
     g.core.tempImages = { stale: {} }
     await g.load()
     expect(g.core.tempImages).toEqual({})
+  })
+
+  test('立ち絵に掛けた効果（sepia・blur・opacity）がセーブに入り、ロードで同じ順に掛け直される', async () => {
+    const g = await makeGame()
+    await g.show({ src: 'chara/guide.png', name: 'Guide', sepia: '80', blur: '5', opacity: '0.5' })
+    const before = { ...ctxOf(g.core.displayedImages.Guide) }
+    await g.save()
+    expect(g.saved.get('save_1').displayedImages.Guide.effects).toEqual([
+      ['sepia', '80'],
+      ['blur', '5'],
+      ['opacity', '0.5'],
+    ])
+    await g.hide({ name: 'Guide' })
+    await g.load()
+    const after = ctxOf(g.core.displayedImages.Guide)
+    expect(after.filter).toBe('sepia(80%) blur(5px)')
+    expect(after.filter).toBe(before.filter)
+    expect(after.globalAlpha).toBe('0.5')
+    // もう一度セーブしても、効果が増えたり消えたりしない
+    await g.save()
+    expect(g.saved.get('save_1').displayedImages.Guide.effects).toHaveLength(3)
+  })
+
+  test('同じ画像に重ねて掛けた効果は、重ねた順のまま戻る', async () => {
+    const g = await makeGame()
+    await g.show({ src: 'chara/guide.png', name: 'Guide', sepia: '80' })
+    await g.show({ name: 'Guide', mono: '100' })
+    expect(ctxOf(g.core.displayedImages.Guide).filter).toBe('sepia(80%) grayscale(100%)')
+    await g.save()
+    await g.load()
+    expect(ctxOf(g.core.displayedImages.Guide).filter).toBe('sepia(80%) grayscale(100%)')
+  })
+
+  test('画像を差し替えたら、前の画像の効果はセーブに残らない', async () => {
+    const g = await makeGame()
+    await g.show({ src: 'chara/guide.png', name: 'Guide', sepia: '80' })
+    await g.show({ src: 'chara/guide_smile.png', name: 'Guide' })
+    await g.save()
+    expect(g.saved.get('save_1').displayedImages.Guide.effects).toEqual([])
+  })
+
+  test('背景（<show mode="bg">）と CG に掛けた効果も戻る。CG の前の背景の効果は <hide mode="cg"> で戻る', async () => {
+    const g = await makeGame()
+    await g.show({ src: 'bg/street.jpg', mode: 'bg', mono: '100' })
+    await g.show({ src: 'cg/event.png', mode: 'cg', sepia: '60' })
+    await g.save()
+    const data = g.saved.get('save_1')
+    expect(data.backgroundEffects).toEqual([['sepia', '60']])
+    expect(data.tempImages.background.effects).toEqual([['mono', '100']])
+    await g.load()
+    expect(ctxOf(g.core.displayedImages.background).filter).toBe('sepia(60%)')
+    await g.hide({ mode: 'cg' })
+    expect(srcOf(g.core.displayedImages.background)).toBe('bg/street.jpg')
+    expect(ctxOf(g.core.displayedImages.background).filter).toBe('grayscale(100%)')
   })
 
   test('古いセーブ（src が null・控えなし）は、これまでどおり背景だけ戻る', async () => {

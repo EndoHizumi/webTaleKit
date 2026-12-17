@@ -39,6 +39,8 @@ export class SaveHandler implements CommandHandler {
       backgroundImage: core.displayedImages.background?.image?.getImage()?.src || null,
       // 背景を <show mode="cg"> で出しているか。ロード後も <hide mode="cg"> で戻せるように
       backgroundMode: core.displayedImages.background?.mode || '',
+      // 背景に掛けている効果（sepia など）
+      backgroundEffects: core.displayedImages.background?.effects || [],
       // CG を出している間の、CG の前の画面の控え（背景と立ち絵）。CG を出していないときは空
       tempImages: core.displayedImages.background?.mode === 'cg' ? serializeImages(core.tempImages) : {},
       usedSounds: Object.keys(core.usedSounds).reduce((acc: Record<string, any>, key) => {

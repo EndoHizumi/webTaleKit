@@ -1,6 +1,6 @@
 import { CommandHandler, ExecutionContext, ScenarioCommand } from '../core/CommandRegistry'
 import { isFalseAttr } from '../utils/attr'
-import { restoreImages } from '../utils/imageState'
+import { restoreImages, restoreBackground } from '../utils/imageState'
 import { ImageObject } from '../resource/ImageObject'
 import { restoreSceneVariables } from '../utils/sceneVariables'
 
@@ -52,7 +52,8 @@ export class LoadHandler implements CommandHandler {
     core.displayedImages = {}
     if (saveData.backgroundImage) {
       core.displayedImages['background'] = {
-        image: await loadImage(saveData.backgroundImage),
+        // 効果（sepia など）も掛け直す。古いセーブには無いので、そのときは効果なし
+        ...(await restoreBackground(saveData.backgroundImage, saveData.backgroundEffects, loadImage)),
         src: saveData.backgroundImage,
         size: screenSize(),
         // CG を出したままセーブしたときは 'cg'（古いセーブには無い）

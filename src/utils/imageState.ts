@@ -2,6 +2,25 @@
  * 画面に出ている画像（core.displayedImages の 1 件）を、セーブデータに入れる形にする・戻す。
  */
 
+/** 画像に掛けた効果 1 つ。[種類, 値]。掛けた順に並べる（同じ画像に重ねて掛かるので、順番ごと覚える） */
+export type ImageEffect = [kind: 'sepia' | 'mono' | 'blur' | 'opacity', value: any]
+
+/** 画像（ImageObject）に効果を 1 つ掛ける。<show> と、ロードでの掛け直しの両方で使う */
+export function applyEffect(image: any, effect: ImageEffect): void {
+  const [kind, value] = effect
+  if (kind === 'sepia') image.setSepia(value)
+  else if (kind === 'mono') image.setMonochrome(value)
+  else if (kind === 'blur') image.setBlur(value)
+  else if (kind === 'opacity') image.setOpacity(value)
+}
+
+/** 画像を読み込み、セーブしたときの効果を同じ順で掛け直す */
+async function loadWithEffects(src: string, effects: ImageEffect[] | undefined, loadImage: (src: string) => Promise<any>) {
+  const image = await loadImage(src)
+  ;(effects || []).forEach((effect) => applyEffect(image, effect))
+  return image
+}
+
 /** セーブデータに入る画像 1 件 */
 export interface SavedImage {
   src: string | null
@@ -12,6 +31,8 @@ export interface SavedImage {
   'z-index'?: any
   /** <show> のどの mode で出したか（cutin・cg など） */
   mode?: string
+  /** 掛けている効果（sepia・mono・blur・opacity） */
+  effects?: ImageEffect[]
 }
 
 /**
@@ -32,6 +53,7 @@ export function serializeImage(entry: any): SavedImage {
     entry: entry?.entry,
     'z-index': entry?.['z-index'],
     mode: entry?.mode,
+    effects: entry?.effects || [],
   }
 }
 
@@ -57,7 +79,7 @@ export async function restoreImages(
     const data = saved![key]
     if (!data?.src) continue
     result[key] = {
-      image: await loadImage(data.src),
+      image: await loadWithEffects(data.src, data.effects, loadImage),
       src: data.src,
       pos: data.pos,
       size: data.size,
@@ -65,7 +87,17 @@ export async function restoreImages(
       entry: data.entry,
       'z-index': data['z-index'] ?? 0,
       mode: data.mode || '',
+      effects: data.effects || [],
     }
   }
   return result
+}
+
+/** 背景 1 枚を読み込み直す（背景はセーブデータの中で別の項目に分かれている） */
+export async function restoreBackground(
+  src: string,
+  effects: ImageEffect[] | undefined,
+  loadImage: (src: string) => Promise<any>,
+): Promise<{ image: any; effects: ImageEffect[] }> {
+  return { image: await loadWithEffects(src, effects, loadImage), effects: effects || [] }
 }

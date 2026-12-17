@@ -3,7 +3,7 @@
 エンジンの単体テストが**何を守っているか**を、ファイルごとにまとめた表です。
 「テストが通っているからマージしてよいか」を判断するとき、**テストが見ていない所**を知るために使います。
 
-- 調べた日：2026-12-17（41 ファイル・315 件、すべて成功）
+- 調べた日：2026-12-17（41 ファイル・319 件、すべて成功）
 - 「足した PR」が「—」のものは、それ以前からあるテスト（11 ファイル・125 件）です
 
 ## 回し方
@@ -34,7 +34,7 @@ npx jest --listTests                      # 対象のファイル
 | `src/commands/RemoveHandler.test.ts` | 1 | — | `<remove>` を DOM 操作に渡す |
 | `src/commands/SaveHandler.test.ts` | 5 | #270・#321 | `<save>` で要約をセーブデータに入れる、`message="false"`（文字列）で完了の文を出さない |
 | `src/commands/ShowHide.test.ts` | 13 | #321 | `<show>` が画像を持つキー（cutin・chara は `name`、無ければファイル名）、`<hide mode="cutin">`・`<hide mode="cg">` は `name` 無しで消せる、CG を 2 回続けて出しても元の画面に戻る、足りないときのエラー |
-| `src/commands/SaveLoadImages.test.ts` | 6 | #321 | セーブ → ロードで立ち絵・カットインが戻る（`src`・重ね順・`mode`）、CG を出したままセーブしてもロード後に `<hide mode="cg">` で元の背景と立ち絵に戻る、古いセーブは背景だけ戻る |
+| `src/commands/SaveLoadImages.test.ts` | 10 | #321 | セーブ → ロードで立ち絵・カットインが戻る（`src`・重ね順・`mode`・効果の sepia／mono／blur／opacity を掛けた順で）、CG を出したままセーブしてもロード後に `<hide mode="cg">` で元の背景と立ち絵に戻る、古いセーブは背景だけ戻る |
 | `src/commands/SaveLoadScenario.test.ts` | 2 | #250 | 選択肢の分岐の途中でセーブしても、同じ位置から続く |
 | `src/commands/SoundHandler.test.ts` | 3 | #259 | `src` の無い BGM で落ちず、前の BGM を止めて無音にする |
 | `src/commands/TextHandler.test.ts` | 3 | #289 | 話者名の <span v-pre>`{{…}}`</span> を展開する |
