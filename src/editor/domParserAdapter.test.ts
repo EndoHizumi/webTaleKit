@@ -14,7 +14,7 @@ const minifyOptions = {
   collapseWhitespace: true,
   removeComments: true,
   minifyJS: true,
-  minifyCSS: true,
+  minifyCSS: false,
 }
 
 const fixtures = [

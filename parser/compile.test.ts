@@ -77,4 +77,16 @@ describe('compile（wtc の変換）', () => {
       watcher.close()
     }
   })
+
+  test('<trigger style="glow"> の style は、変換しても値が残る（#321）', async () => {
+    const src = path.join(dir, 'scene', 'trig.scene')
+    fs.writeFileSync(
+      src,
+      `<scene><scenario><trigger id="a" event="click" rect="(10,20,30,40)" style="glow"><text>hit</text></trigger></scenario><script>export const sceneConfig = { name: 'w' }</script></scene>`,
+    )
+    const result = await compileScene(src, path.join(dir, 'js'))
+    expect(result.errors).toEqual([])
+    const js = fs.readFileSync(result.output, 'utf8')
+    expect(js).toContain('"style":"glow"')
+  })
 })

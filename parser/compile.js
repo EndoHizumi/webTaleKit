@@ -11,7 +11,9 @@ const minifyOptions = {
   collapseWhitespace: true,
   removeComments: true,
   minifyJS: true,
-  minifyCSS: true,
+  // false のまま。true にすると style 属性の値を CSS として縮めるので、
+  // <trigger style="glow"> のような CSS ではない値が空になる（#321）
+  minifyCSS: false,
 }
 
 /**

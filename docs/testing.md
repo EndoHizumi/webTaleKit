@@ -3,7 +3,7 @@
 エンジンの単体テストが**何を守っているか**を、ファイルごとにまとめた表です。
 「テストが通っているからマージしてよいか」を判断するとき、**テストが見ていない所**を知るために使います。
 
-- 調べた日：2026-12-16（38 ファイル・291 件、すべて成功）
+- 調べた日：2026-12-17（41 ファイル・319 件、すべて成功）
 - 「足した PR」が「—」のものは、それ以前からあるテスト（11 ファイル・125 件）です
 
 ## 回し方
@@ -24,7 +24,7 @@ npx jest --listTests                      # 対象のファイル
 | ファイル | 件数 | 足した PR | 確かめていること |
 | --- | --- | --- | --- |
 | `parser/checker.test.ts` | 40 | — | `.scene` の構文チェッカー：親子関係の誤り（`<item>` が `<choice>` の外など）はエラー、知らない属性は警告、グローバル属性（`if`・`get` など）は警告しない |
-| `parser/compile.test.ts` | 3 | #263 | `wtc`：`.scene` を `.js` に書き出す、`--watch` で変更を拾う、構文エラーなら前の `.js` を残す |
+| `parser/compile.test.ts` | 4 | #263・#321 | `wtc`：`.scene` を `.js` に書き出す、`--watch` で変更を拾う、構文エラーなら前の `.js` を残す、`<trigger style="glow">` の値が変換で消えない |
 | `src/commands/AddHandler.test.ts` | 1 | — | `<add>` を DOM 操作に渡す |
 | `src/commands/Backlog.test.ts` | 7 | #268・#293 | ログ：表示した順に名前付きで残す、<span v-pre>`{{…}}`</span> は展開しタグは除く、**文を出し始める前に入る**、`log: false` は残さない、上限、`snapshot`・`restore`、`<br>` を改行にする |
 | `src/commands/ChoiceHandler.test.ts` | 6 | #247・#275・#301 | `<item if>` が false の項目を出さない、元のシナリオを書き換えない、label の <span v-pre>`{{…}}`</span> は実行のたびに展開する、出せる項目が無いときは選択肢を飛ばす（止まらない） |
@@ -32,7 +32,9 @@ npx jest --listTests                      # 対象のファイル
 | `src/commands/JumpHandler.test.ts` | 10 | #251 | `<label>`・`<jump to>`：前後どちらにも飛べる、ループで分岐が積み重ならない、選択肢の中のラベルへは前向きだけ、無いラベルはわかるエラー、`index` 指定はこれまでどおり、検証で飛び先の無いラベルを警告 |
 | `src/commands/LoadHandler.test.ts` | 4 | #248 | ロードで履歴を置き換える（入れ子にならない、何度ロードしても増えない） |
 | `src/commands/RemoveHandler.test.ts` | 1 | — | `<remove>` を DOM 操作に渡す |
-| `src/commands/SaveHandler.test.ts` | 3 | #270 | `<save>` で要約をセーブデータに入れる |
+| `src/commands/SaveHandler.test.ts` | 5 | #270・#321 | `<save>` で要約をセーブデータに入れる、`message="false"`（文字列）で完了の文を出さない |
+| `src/commands/ShowHide.test.ts` | 13 | #321 | `<show>` が画像を持つキー（cutin・chara は `name`、無ければファイル名）、`<hide mode="cutin">`・`<hide mode="cg">` は `name` 無しで消せる、CG を 2 回続けて出しても元の画面に戻る、足りないときのエラー |
+| `src/commands/SaveLoadImages.test.ts` | 10 | #321 | セーブ → ロードで立ち絵・カットインが戻る（`src`・重ね順・`mode`・効果の sepia／mono／blur／opacity を掛けた順で）、CG を出したままセーブしてもロード後に `<hide mode="cg">` で元の背景と立ち絵に戻る、古いセーブは背景だけ戻る |
 | `src/commands/SaveLoadScenario.test.ts` | 2 | #250 | 選択肢の分岐の途中でセーブしても、同じ位置から続く |
 | `src/commands/SoundHandler.test.ts` | 3 | #259 | `src` の無い BGM で落ちず、前の BGM を止めて無音にする |
 | `src/commands/TextHandler.test.ts` | 3 | #289 | 話者名の <span v-pre>`{{…}}`</span> を展開する |
@@ -57,6 +59,7 @@ npx jest --listTests                      # 対象のファイル
 | `src/utils/eventBus.test.ts` | 14 | — | `on`・`emit`・`off`（登録順に呼ぶ、非同期を順に待つ、戻り値を配列で返す） |
 | `src/utils/expandContent.test.ts` | 4 | #277 | 本文の <span v-pre>`{{…}}`</span> を**文字列 1 つにつき 1 回だけ**展開する、形は変えない、失敗した文字列は残す |
 | `src/utils/saveSlots.test.ts` | 5 | #270 | セーブ枠の一覧（新しい順、壊れたデータは外す）、要約（`summary` 属性 → `saveSummary()` → null の順） |
+| `src/utils/attr.test.ts` | 2 | #321 | 属性の `"false"`（文字列）と `false` を偽とみなす |
 | `src/utils/sceneConfig.test.ts` | 4 | #300 | シーンを切り替えたときの `sceneConfig`：`bgm` を省いたら前の曲を引き継がない、ほかの項目は引き継ぐ |
 | `src/utils/sceneVariables.test.ts` | 9 | #249・#295 | シーン変数の保存（JSON にできる値だけ、循環参照は除く）と復元（参照を保ったまま中身を入れ替える、関数は上書きしない）、セーブ→変更→ロードの往復、古いセーブ、ロードで戻した `const` が元に戻らない、`<save>` の前にモジュールの変数を取り込む |
 | `src/utils/validateScenario.test.ts` | 14 | — | シナリオの検証：空・知らない `type`・`item` の無い `choice` はエラー、範囲外の `jump` は警告、HTML のエスケープ、ログへの出し方 |

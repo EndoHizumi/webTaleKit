@@ -1,4 +1,5 @@
 import { CommandHandler, ExecutionContext, ScenarioCommand } from '../core/CommandRegistry'
+import { isFalseAttr } from '../utils/attr'
 import { expandContent } from '../utils/expandContent'
 import { toPlainText } from '../utils/plainText'
 
@@ -27,7 +28,7 @@ export class TextHandler implements CommandHandler {
     const content = expandContent(scenarioObject.content, core.expandVariable?.bind(core))
 
     // ログ（読み返し）：地の文も台詞も、出し始める前に名前つきで残す（文字送りの途中やクリック待ちで読み返しを開いても、今の文が入るように）。エンジン自身の案内（log: false）は残さない
-    if (scenarioObject.log !== false && scenarioManager.addBacklog) {
+    if (!isFalseAttr(scenarioObject.log) && scenarioManager.addBacklog) {
       scenarioManager.addBacklog({
         name: speaker,
         text: toPlainText(content),

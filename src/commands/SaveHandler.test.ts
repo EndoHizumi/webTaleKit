@@ -42,4 +42,16 @@ describe('<save> の要約', () => {
     await new SaveHandler().execute({ type: 'save', slot: 3, message: false } as any, context)
     expect(saved.get('save_3').summary).toBeNull()
   })
+
+  test('message="false"（.scene の属性は文字列で届く）のときは、セーブしましたの文を出さない（#321）', async () => {
+    const { core, context } = setup({})
+    await new SaveHandler().execute({ type: 'save', slot: 4, message: 'false' } as any, context)
+    expect(core.textHandler).not.toHaveBeenCalled()
+  })
+
+  test('message を書かないときは、セーブしましたの文を出す', async () => {
+    const { core, context } = setup({})
+    await new SaveHandler().execute({ type: 'save', slot: 5 } as any, context)
+    expect(core.textHandler).toHaveBeenCalledTimes(1)
+  })
 })
