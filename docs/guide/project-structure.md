@@ -139,9 +139,18 @@ export const voice = [
     "height": 720
   },
   "defaultTemplate": "default",
-  "autoSave": true
+  "autoSave": true,
+  "titleScene": "title",
+  "saveSlots": 6
 }
 ```
+
+| キー | 意味 |
+| --- | --- |
+| `title` | ゲームのタイトル（ページの `<title>` になる） |
+| `resolution` | ゲーム画面の大きさ |
+| `titleScene` | タイトルのシーンの名前（`.scene` のファイル名から拡張子を除いたもの）。`data-wtk-action="title"` で戻る先で、`start()` にシーンを渡さないときもここから始まる。省略すると `title`（0.3.5〜） |
+| `saveSlots` | `data-wtk-action="save"`・`"load"` の窓に並べる枠の数。省略すると 6（0.3.5〜） |
 
 ### package.json
 

@@ -1,6 +1,6 @@
 {
   "name": "webtalekit",
-  "version": "0.3.4",
+  "version": "0.3.5",
   "description": "Web知識でノベルゲーを作ることを目指したやつ",
   "main": "./src/core/index.js",
   "repository": {

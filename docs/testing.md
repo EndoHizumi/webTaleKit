@@ -30,7 +30,7 @@ npx jest --listTests                      # 対象のファイル
 | `src/commands/ChoiceHandler.test.ts` | 6 | #247・#275・#301 | `<item if>` が false の項目を出さない、元のシナリオを書き換えない、label の <span v-pre>`{{…}}`</span> は実行のたびに展開する、出せる項目が無いときは選択肢を飛ばす（止まらない） |
 | `src/commands/DialogHandler.test.ts` | 4 | #287・#302 | `<action if>` が false のボタンを出さない、開き直すたびに選び直す、出さない action の id を渡す（テンプレートに書いたボタンを取り除くため） |
 | `src/commands/JumpHandler.test.ts` | 10 | #251 | `<label>`・`<jump to>`：前後どちらにも飛べる、ループで分岐が積み重ならない、選択肢の中のラベルへは前向きだけ、無いラベルはわかるエラー、`index` 指定はこれまでどおり、検証で飛び先の無いラベルを警告 |
-| `src/commands/LoadHandler.test.ts` | 4 | #248 | ロードで履歴を置き換える（入れ子にならない、何度ロードしても増えない） |
+| `src/commands/LoadHandler.test.ts` | 6 | #248・#325 | ロードで履歴を置き換える（入れ子にならない、何度ロードしても増えない）、`sceneConfig.name` とファイル名が違うシーンも、セーブの `sceneFile` から読み直す（古いセーブは `sceneName`） |
 | `src/commands/RemoveHandler.test.ts` | 1 | — | `<remove>` を DOM 操作に渡す |
 | `src/commands/SaveHandler.test.ts` | 5 | #270・#321 | `<save>` で要約をセーブデータに入れる、`message="false"`（文字列）で完了の文を出さない |
 | `src/commands/ShowHide.test.ts` | 13 | #321 | `<show>` が画像を持つキー（cutin・chara は `name`、無ければファイル名）、`<hide mode="cutin">`・`<hide mode="cg">` は `name` 無しで消せる、CG を 2 回続けて出しても元の画面に戻る、足りないときのエラー |
@@ -44,16 +44,17 @@ npx jest --listTests                      # 対象のファイル
 | `src/core/clickWait.test.ts` | 1 | #274 | クリック待ちの合図（`clickWait:start`・`clickWait:end`） |
 | `src/core/commandHooks.test.ts` | 4 | #274 | `hookCommand`：before → 本体 → after の順、例外でも after を呼ぶ、外せる、`register` で上書きしてもフックは残る |
 | `src/core/dialogActions.test.ts` | 5 | #271 | `<action>` の image・note・badge の組み立て（展開とエスケープ）、`disabled` の値の読み方 |
-| `src/core/drawer.test.ts` | 9 | #261・#262・#297 | 画像の重なり順（z-index）、フェードで対象の画像だけ透明度が変わる、拡大縮小を `translate`・`scale` に入れる（演出の `transform` を潰さない）、空の選択肢の欄がクリックを奪わない、話者名を文字として描く（HTML として解釈しない） |
+| `src/core/drawer.test.ts` | 16 | #261・#262・#297・#325 | 画像の重なり順（z-index）、フェードで対象の画像だけ透明度が変わる、拡大縮小を `translate`・`scale` に入れる（演出の `transform` を潰さない）、空の選択肢の欄がクリックを奪わない、話者名を文字として描く（HTML として解釈しない）、フェードの最初のフレームの時刻が始まりより前でも透明度を 0〜1 に収める（#324） |
 | `src/core/padNav.test.ts` | 16 | #276・#294 | 押した向きでいちばん近いボタンを選ぶ（DOM 順ではなく位置で）、端での回り込み、十字キーとスティックの読み取り（小さな傾きは無視）、長押しのくり返し、パッドが抜けたとき・`stop()` のときに、押したままの Control を離す |
 | `src/core/resourceCache.test.ts` | 1 | #285 | あったファイルは 2 回目から確認しない |
 | `src/core/scenarioManager.test.ts` | 11 | — | `snapshot`・`restore`（ディープコピー、戻したあとも続けられる）、`setScenario` の複製、`next`・`hasNext` の端 |
 | `src/core/sceneBinding.test.ts` | 10 | #252・#295 | タグで書き換えた変数と `<script>` の関数で同じ値が見える（`__wtkAssign`）、`const` は届かない、古いシーンはこれまでどおり、エンジンが入れる値（HTTP の応答など）もモジュールに届く |
 | `src/core/screenEvents.test.ts` | 3 | #260 | `screen:beforeLoad`・`screen:loaded` の順番、ダイアログでは `isDialog: true` |
 | `src/core/templateLoader.test.ts` | 3 | #296 | 画面テンプレートの取得：同じ URL は一度だけ、無ければ例外（失敗は覚えない）、予備のある画面では空の HTML を返す |
-| `src/core/uiActions.test.ts` | 23 | #269・#277・#299・#80・#316 | `data-wtk-action`：オート・スキップ（同時に入らない、札が付く、文は進まない）、隠す、ログの窓（`<dialog>` で開き、Esc や枠の外で閉じる、そのあいだオートを止める）、画面の入れ替え後も状態を写す、ボタンの上の Enter では文を進めない、マウスで押したあとはフォーカスをゲームへ戻す、id に結んだ挙動（関数・エンジンの操作の名前、中身を押しても動く、あとから結んでも効く、関数が落ちても続く、id が `data-wtk-action` に勝つ）、マウスで開いたログを閉じたらフォーカスをゲームへ戻す（キーボードで開いたときは戻さない） |
+| `src/core/uiActions.test.ts` | 39 | #269・#277・#299・#80・#316・#325 | `data-wtk-action`：オート・スキップ（同時に入らない、札が付く、文は進まない）、隠す、ログの窓（`<dialog>` で開き、Esc や枠の外で閉じる、そのあいだオートを止める）、画面の入れ替え後も状態を写す、ボタンの上の Enter では文を進めない、マウスで押したあとはフォーカスをゲームへ戻す、id に結んだ挙動（関数・エンジンの操作の名前、中身を押しても動く、あとから結んでも効く、関数が落ちても続く、id が `data-wtk-action` に勝つ）、マウスで開いたログを閉じたらフォーカスをゲームへ戻す（キーボードで開いたときは戻さない）。セーブ・ロードの窓（`wtk-saveload wtk-save`・`wtk-load`、枠の数、空きは薄く・ロードでは `disabled`、`quick` を先頭に、押すと閉じてからセーブ・ロード、ロードの失敗は `console.warn`、閉じ方、キーが文を進めない、キーボードで開いたら最初の押せる枠にフォーカス、ログと同時に開かない）、タイトルへ、口の無い呼び出し元では何もしない、要約の選び方とエスケープ |
 | `src/core/textPaging.test.ts` | 15 | #136 | 窓に入りきらない文のページ送り：いっぱいになったら待って窓を消し、続きを出す。行の頭で切る（禁則で前の文字ごと落ちたらその文字から）、色つきは次のページで作り直す、ルビは割らない、一気に出してもページの終わりで止まる、1 文字も入らない窓では送り続けない、絵文字を割らない、ページの頭に半角スペースを持ち越さない、`data-wtk-overflow="scroll"` で切れる。`Core.waitPage`：クリックの受け口を元に戻す、`clickWait:start` に `page` が付く、スキップ中は待たない |
-| `src/core/bindUi.test.ts` | 3 | #80 | `core.bindUi`・`unbindUi`：id と挙動の対応を覚える（`#` 付きでも同じ）、結び直すと置き換わる、id が空や知らない名前はその場でエラー |
+| `src/core/bindUi.test.ts` | 4 | #80・#325 | `core.bindUi`・`unbindUi`：id と挙動の対応を覚える（`#` 付きでも同じ）、結び直すと置き換わる、id が空や知らない名前はその場でエラー、`save`・`load`・`title` も結べる |
+| `src/core/saveLoadUi.test.ts` | 12 | #325 | engineConfig の `saveSlots`・`titleScene`（省略時 6・`title`）、窓からのセーブ（1 と "1" で同じ枠、タグの途中なら今の文・選択肢からやり直す位置、今の文はログから外す）、タイトルへ（`<route>` と同じ処理、タイトルにいるときは何もしない）、窓からのロード（`<load>` と同じ処理、セーブの無い枠では何もしない、失敗しても回し直す）、前のシーンのクリック待ち・ループを捨てる |
 | `src/editor/domParserAdapter.test.ts` | 2 | — | エディタ用のパーサ（テキストとスクリプトの混在、自己終了タグ） |
 | `src/utils/dialogContent.test.ts` | 5 | #253 | `<dialog>` のプロンプト（`<text>` で包んでも `[object Object]` にならない）、開き直すとボタンの文字を作り直す |
 | `src/utils/eventBus.test.ts` | 14 | — | `on`・`emit`・`off`（登録順に呼ぶ、非同期を順に待つ、戻り値を配列で返す） |
