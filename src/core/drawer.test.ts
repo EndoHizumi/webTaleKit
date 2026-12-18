@@ -94,6 +94,31 @@ describe('animateImageAlpha', () => {
     expect(drawCalls.slice(4, 8).map((call) => call.id)).toEqual(['back', 'previous', 'target', 'front'])
     expect(drawCalls.filter((call) => call.id === 'previous').every((call) => call.alpha === 1)).toBe(true)
   })
+
+  test('最初のフレームの時刻が startTime より前でも、対象画像を不透明で描かない（#324）', async () => {
+    const { drawer, drawCalls } = createDrawerForAnimation()
+    // performance.now() は 0。requestAnimationFrame はそれより前（フレームの始まり）の時刻を渡すことがある
+    mockAnimationFrames([-8, 500, 1000])
+    const displayedImages = {
+      back: { image: { id: 'back' }, size: {}, 'z-index': 1 },
+      target: { image: { id: 'target' }, size: {}, 'z-index': 2 },
+    }
+
+    await drawer['animateImageAlpha']('target', displayedImages, 0, 1, 1000)
+
+    const alphas = drawCalls.filter((call) => call.id === 'target').map((call) => call.alpha)
+    expect(alphas).toEqual([0, 0.5, 1])
+  })
+
+  test('フェードアウトでも、最初のフレームは 1 を超えない（#324）', async () => {
+    const { drawer, drawCalls } = createDrawerForAnimation()
+    mockAnimationFrames([-8, 1000])
+    const displayedImages = { target: { image: { id: 'target' }, size: {}, 'z-index': 1 } }
+
+    await drawer['animateImageAlpha']('target', displayedImages, 1, 0, 1000)
+
+    expect(drawCalls.map((call) => call.alpha)).toEqual([1, 0])
+  })
 })
 
 describe('adjustScale', () => {

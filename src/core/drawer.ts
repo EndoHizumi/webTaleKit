@@ -422,7 +422,8 @@ export class Drawer {
 
       const animate = (currentTime: number) => {
         const elapsedTime = currentTime - startTime
-        const progress = Math.abs(Math.min(elapsedTime / duration, 1))
+        // 0〜1 に切り詰める（animateImageAlpha と同じ。#324）
+        const progress = Math.min(Math.max(elapsedTime / duration, 0), 1)
         const currentAlpha = start + (end - start) * progress
 
         this.fadeCtx.clearRect(0, 0, this.fadeCanvas.width, this.fadeCanvas.height)
@@ -505,7 +506,9 @@ export class Drawer {
 
       const animate = (currentTime: number) => {
         const elapsedTime = currentTime - startTime
-        const progress = Math.min(elapsedTime / duration, 1)
+        // requestAnimationFrame が渡す時刻は、そのフレームの始まりなので、startTime より前のことがある。
+        // 負のままだと globalAlpha も負になり、Canvas はそれを無視して前の値（1）で描く（最初の 1 コマだけ不透明になる。#324）
+        const progress = Math.min(Math.max(elapsedTime / duration, 0), 1)
         const currentAlpha = start + (end - start) * progress
 
         this.ctx.clearRect(0, 0, this.ctx.canvas.width, this.ctx.canvas.height)
