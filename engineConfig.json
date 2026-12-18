@@ -6,5 +6,7 @@
     "height": 720
   },
   "fullScreen": "false",
-  "url": ""
+  "url": "",
+  "titleScene": "title",
+  "saveSlots": 6
 }

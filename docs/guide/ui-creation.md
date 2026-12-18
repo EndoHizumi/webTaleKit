@@ -397,7 +397,7 @@ game.eventBus.on('screen:loaded', ({ isDialog }) => {
 })
 ```
 
-### メニューのボタン（オート・スキップ・隠す・ログ）
+### メニューのボタン（オート・スキップ・隠す・ログ・セーブ・ロード・タイトルへ）
 
 画面テンプレートの要素に `data-wtk-action` を付けると、エンジンがその操作につなぎます。押しても文は進みません。
 
@@ -407,6 +407,9 @@ game.eventBus.on('screen:loaded', ({ isDialog }) => {
   <button data-wtk-action="auto">オート</button>
   <button data-wtk-action="skip">スキップ</button>
   <button data-wtk-action="hide">隠す</button>
+  <button data-wtk-action="save">セーブ</button>
+  <button data-wtk-action="load">ロード</button>
+  <button data-wtk-action="title">タイトルへ</button>
 </div>
 ```
 
@@ -416,6 +419,9 @@ game.eventBus.on('screen:loaded', ({ isDialog }) => {
 | `skip` | スキップ（早送り）を切り替える |
 | `hide` | `#messageWindow`・`#interactiveView`・`data-wtk-hide` を付けた要素を隠し、次のクリックで戻す（そのクリックでは文を進めない） |
 | `log` | 読み返しの窓（`core.getBacklog()` の内容）を開く |
+| `save` | セーブの窓を開く（0.3.5〜） |
+| `load` | ロードの窓を開く（0.3.5〜） |
+| `title` | 確認なしでタイトルのシーン（`engineConfig.json` の `titleScene`。省略すると `title`）へ戻る。いまタイトルにいるときは何もしない（0.3.5〜） |
 
 - オート・スキップが入っているあいだ、そのボタンには `is-active` クラスと `aria-pressed="true"` が付きます（キー操作で切り替えたときも）。オートとスキップは同時には入りません。
 - ログの窓は `<dialog class="wtk-backlog">`（`showModal` で開き、Esc や窓の外のクリックでも閉じる。背景は `::backdrop`）・`.wtk-backlog-panel`・`.wtk-backlog-title`・`.wtk-backlog-list`・`.wtk-backlog-item`・`.wtk-backlog-name`・`.wtk-backlog-text`・`.wtk-backlog-close` でできています。最低限の見た目はエンジンが付けますが、テンプレートの CSS で上書きできます。ログや「隠す」のあいだはオートが止まり、閉じると戻ります。
@@ -423,6 +429,53 @@ game.eventBus.on('screen:loaded', ({ isDialog }) => {
 ```css
 .game-menu button.is-active { background: gold; color: #222; }
 .wtk-backlog-panel { background: rgba(10, 14, 40, 0.95); border: 2px solid #fff; }
+```
+
+#### セーブ・ロードの窓
+
+`save`・`load` のボタンを押すと、エンジンが用意したセーブ・ロードの窓が開きます。
+
+- セーブの窓では、枠を押すとそこへセーブして窓が閉じます。セーブがある枠も、確認なしで上書きします。
+- ロードの窓では、セーブがある枠を押すと、窓を閉じてからロードします。空いている枠は押せません（`disabled`）。`quick` の枠にセーブがあれば（`<save slot="quick">` や `api.save.save({ slot: 'quick' })`）、先頭に「クイック」の枠が出ます。
+- Esc・窓の外・閉じるボタンのどれでも、何もせずに閉じます。開いているあいだはオート・スキップが止まり、閉じると戻ります。
+- 枠の数は `engineConfig.json` の `saveSlots`（省略すると 6）です。枠 *n* は `<save slot="n">`・`api.save.save({ slot: n })` と同じ場所（store の `save_n`）なので、`api.save.hasSave(1)` などでも見えます。
+- 窓からのセーブは、`<save slot="n" message="false">` と同じです（「セーブしました」の文は出しません）。文のクリック待ちや選択肢を選んでいるところでセーブすると、ロードしたときはその文・選択肢から始まります。
+- 窓からのロードとタイトルへは、今の文や選択肢の続きを捨てて、ロードしたところ（タイトルのシーン）からシナリオを進め直します。選択肢を選んでいるところからでもロードできます。
+
+窓の中身は、次のクラス名の付いた HTML です。
+
+```html
+<dialog class="wtk-saveload wtk-save">  <!-- ロードの窓では wtk-load -->
+  <div class="wtk-saveload-panel">
+    <div class="wtk-saveload-title">セーブ</div>
+    <div class="wtk-saveload-list">
+      <!-- ロードの窓で quick にセーブがあるときだけ、先頭にこの枠が出る -->
+      <button type="button" class="wtk-slot is-quick" data-slot="quick">…</button>
+      <button type="button" class="wtk-slot" data-slot="1">
+        <span class="wtk-slot-no">No.1</span>
+        <span class="wtk-slot-date">2026/12/19 14:30</span>
+        <span class="wtk-slot-summary">3日目　所持金¥120</span>
+      </button>
+      <button type="button" class="wtk-slot is-empty" data-slot="2">
+        <span class="wtk-slot-no">No.2</span>
+        <span class="wtk-slot-empty">空き</span>
+      </button>
+      <!-- 枠の数だけ続く -->
+    </div>
+    <button type="button" class="wtk-saveload-close">閉じる</button>
+  </div>
+</dialog>
+```
+
+- `.wtk-slot-date` は、セーブした日時（その端末の時刻）です。
+- `.wtk-slot-summary` は、セーブの要約（`<save summary="…">` か、シーンの `saveSummary()` の戻り値。文字列か数のとき）です。無ければ `<save name="…">` で付けた名前、それも無ければセーブしたシーンの名前を出します。
+- 最低限の見た目（中央に 80% の大きさの窓、枠は 2 列、空いている枠は薄く）はエンジンが付けますが、`:where()` で付けているので、テンプレートの CSS がいつも勝ちます。セーブとロードで見た目を変えたいときは、`.wtk-save`・`.wtk-load` を使います。
+
+```css
+.wtk-saveload-panel { background: rgba(32, 32, 32, 0.9); border: 4px solid #b0771f; }
+.wtk-save .wtk-saveload-title { color: #ffb347; }
+.wtk-load .wtk-saveload-title { color: #8fd18f; }
+.wtk-slot.is-empty { border-style: dashed; }
 ```
 
 ### 要素の id に挙動を結ぶ（bindUi）
@@ -439,7 +492,7 @@ game.eventBus.on('screen:loaded', ({ isDialog }) => {
 const game = new Core()
 game.bindUi('saveButton', () => game.save(1))
 game.bindUi('titleButton', ({ element, event }) => backToTitle())
-game.bindUi('autoButton', 'auto') // エンジンの操作（auto・skip・hide・log）も結べる
+game.bindUi('autoButton', 'auto') // エンジンの操作（auto・skip・hide・log・save・load・title）も結べる
 game.start()
 ```
 
@@ -476,7 +529,7 @@ installPadNav({
 | Start | `start` で指定したボタンを押す |
 
 - ボタンの番号は、ブラウザの標準配置（`Gamepad.mapping === "standard"`）のものです。
-- 矢印キーで選ぶのは、いちばん手前に開いている窓の中のボタンです。窓は `layers`、`.wtk-backlog`、`dialog[open]`、`#interactiveView`（選択肢）の順に探します。押した向きにある、いちばん近いボタンへ移ります。
+- 矢印キーで選ぶのは、いちばん手前に開いている窓の中のボタンです。窓は `layers`、`.wtk-backlog`、`dialog[open]`（セーブ・ロードの窓もこれ）、`#interactiveView`（選択肢）の順に探します。押した向きにある、いちばん近いボタンへ移ります。
 - 選んでいるボタンには `wtk-pad-focus` の class が付きます（マウスやタッチを使うと外れます）。
 - ゲームパッドの機能は、安全な接続（HTTPS か localhost）でしか使えません。
 

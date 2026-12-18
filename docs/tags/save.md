@@ -28,10 +28,11 @@
 - **summary**: 一覧に出す要約（`summary` 属性か、シーンの `saveSummary()`。どちらも無ければ null）
 - **scenarioManager**: シナリオの進行状況
   - progress: 進行度
-  - sceneName: 現在のシーン名
+  - sceneName: 現在のシーン名（`sceneConfig.name`）
   - currentIndex: 現在の行番号
   - history: 会話履歴
 - **sceneConfig**: シーン設定
+- **sceneFile**: 読み込んでいたシーンファイルの名前（`<route to>` に書く名前。ロードはこれを読み直す。0.3.5〜）
 - **displayedImages**: 表示中の画像
 - **backgroundImage**: 背景画像
 - **usedSounds**: 使用中の音声
@@ -67,6 +68,8 @@ game.hasSave(1)       // その枠にセーブがあるか
   }
 </script>
 ```
+
+エンジンが用意したセーブ・ロードの窓を使うときは、画面テンプレートのボタンに `data-wtk-action="save"`・`"load"` を付けます。窓の枠 *n* は `<save slot="n">` と同じ場所に入ります（[画面の作り方](/guide/ui-creation) の「セーブ・ロードの窓」）。
 
 ## 使用例
 
@@ -220,6 +223,7 @@ function autoSave() {
     currentIndex: 42,
     history: [/* 会話履歴 */]
   },
+  sceneFile: "prologue",
   sceneConfig: {
     name: "プロローグ",
     background: "room.jpg",
