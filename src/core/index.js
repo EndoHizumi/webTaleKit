@@ -264,9 +264,8 @@ export class Core {
       throw new Error(errorMessage)
     }
 
-    scenarioObject = await this.httpHandler(scenarioObject)
-
     // ifグローバル属性の処理
+    // HTTP属性（get・post・put・delete）より先に見る。条件がfalseのタグは、リクエストも送らない
     if (scenarioObject.if !== undefined) {
       const condition = this.executeCode(`return ${scenarioObject.if}`)
 
@@ -275,6 +274,8 @@ export class Core {
         return
       }
     }
+
+    scenarioObject = await this.httpHandler(scenarioObject)
 
     await this.commandRegistry.execute(scenarioObject, this.getExecutionContext())
   }
@@ -470,16 +471,18 @@ export class Core {
     if (!(line.get || line.post || line.put || line.delete)) {
       return line
     }
+    // 子要素の無いタグ（<call get="…"/> など）は content が無い
+    const children = Array.isArray(line.content) ? line.content : []
     // progress属性を処理する
     // prettier-ignore
-    const progressText = line.content.filter((content) => content.type === 'progress')[0]
+    const progressText = children.filter((content) => content.type === 'progress')[0]
     if (progressText) {
       await this.textHandler({ content: progressText.content, name: line.name, wait: 0, log: false })
     }
     // get,post,put,delete属性を処理する
     // header,dataタグは省略可能。子要素を{タグ名: 値}のオブジェクトに変換し、値はmustache記法で変数展開する
     const toObject = (type) =>
-      (line.content.filter((content) => content.type === type)[0]?.content || [])
+      (children.filter((content) => content.type === type)[0]?.content || [])
         .filter((item) => item.type)
         .reduce(
           (acc, item) => ({
@@ -499,7 +502,7 @@ export class Core {
     if (method !== 'GET' && method !== 'HEAD') {
       fetchOptions.body = JSON.stringify(body)
     }
-    const findContent = (type) => line.content.filter((content) => content.type === type)[0]?.content || []
+    const findContent = (type) => children.filter((content) => content.type === type)[0]?.content || []
     try {
       const response = await fetch(url, fetchOptions)
       // sceneFile にだけ書くと、シーンが export let res を持つとき、次の取り込みで元の値に戻ってしまう
@@ -515,7 +518,7 @@ export class Core {
       assignSceneVariable(this.sceneBinding, this.sceneFile, 'res', { error: error.message })
       line.error = findContent('error')
     }
-    if (line.content) {
+    if (Array.isArray(line.content)) {
       line.content = line.content.filter(
         (content) =>
           !(

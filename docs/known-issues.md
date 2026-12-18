@@ -220,6 +220,21 @@ line.then = line.content.filter((content) => content.type === 'then')[0].content
 **対応済み**: URLと`<header>`/`<data>`の各値を`expandVariable`で展開し、
 文字列として送信するようにした。
 
+### 2-9. `if`属性が偽でもリクエストを送ってしまう（0.3.4 で修正）
+
+`runScenario`が`httpHandler`を`if`属性の判定より先に呼んでいたため、
+`<call post="/api/save" if="online"/>`のように書いても、`online`が偽のときに
+リクエストだけは送られていた（タグの実行は飛ばされる）。
+
+**対応済み**: `if`属性を先に判定し、偽ならリクエストも送らないようにした。
+
+### 2-10. 子要素の無いタグに HTTP 属性を付けると例外になる（0.3.4 で修正）
+
+`<call get="/api/ping"/>`のように子要素を持たないタグは`content`が無く、
+`httpHandler`の`line.content.filter`で落ちていた。
+
+**対応済み**: 子要素が無いときは空として扱うようにした。
+
 ---
 
 ## 3. `<if>`タグで`<else>`を省略すると例外になる
