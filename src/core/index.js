@@ -12,7 +12,7 @@ import { EventBus } from '../utils/eventBus'
 import { DefaultUIHandler } from './defaultUIHandler'
 import { DomElementHandler } from './domElementHandler'
 import { logError } from '../utils/logger'
-import { UI_ACTIONS } from './uiActions'
+import { UI_ACTIONS, normalizeSlotCount } from './uiActions'
 import { CommandRegistry } from './CommandRegistry'
 import { registerBuiltinCommands } from '../commands'
 import { createSceneBinding, pullSceneVariables, pushSceneVariables, assignSceneVariable } from './sceneBinding'
@@ -27,6 +27,12 @@ export class Core {
     this.isClickWaiting = false
     // 窓に入りきらない文のページ送りで待っているあいだ true
     this.isPageWaiting = false
+    // runScenario がタグを実行しているあいだ true（currentCommand はそのタグ）。画面のセーブ・ロードの窓が見る
+    this.isRunningCommand = false
+    this.currentCommand = null
+    // 画面のボタンからロード・タイトルへ戻るたびに 1 増える。古いループと、その待ちを止めるため
+    this.loopGeneration = 0
+    this.isJumping = false
     this.onNextHandler = null
     this.sceneFile = {}
     this.sceneConfig = {}
@@ -108,7 +114,7 @@ export class Core {
       // titleタグの内容を書き換える（setConfig で渡したゲームの設定を使う）
       document.title = this.engineConfig?.title ?? engineConfig.title
       // sceneファイルを読み込む
-      await this.loadScene(initScene || 'title')
+      await this.loadScene(initScene || this.getTitleScene())
       // 画面を表示する
       await this.loadScreen(this.sceneConfig)
       // 入力イベントを設定する（DefaultUIHandlerに委譲）
@@ -137,6 +143,12 @@ export class Core {
         getBacklog: () => this.getBacklog(),
         // core.bindUi で id に結んだ挙動
         getUiBindings: () => this.uiBindings,
+        // セーブ・ロードの窓と「タイトルへ」
+        slotCount: () => this.getSlotCount(),
+        getSlot: (slot) => this.getSaveSlot(slot),
+        saveToSlot: (slot) => this.saveFromUi(slot),
+        loadFromSlot: (slot) => this.loadFromUi(slot),
+        goTitle: () => this.goTitle(),
       })
 
       await this.textHandler({ content: ['タップでスタート'], log: false })
@@ -162,6 +174,8 @@ export class Core {
     // sceneファイルを読み込む
     // ESモジュールの名前空間オブジェクトは外部から書き込み不可なため、プレーンオブジェクトにコピーする
     const moduleNamespace = await import(/* webpackChunkName: "[request]" */ `/src/js/${sceneFileName}.js`)
+    // 読み込んだシーンファイルの名前（<route to> に書く名前）。sceneConfig.name とは違うことがあるので、セーブにはこちらも残す
+    this.sceneFileName = sceneFileName
     this.sceneFile = { ...moduleNamespace }
     // タグとスクリプトの関数で、同じ変数の値が見えるようにする（#230）
     this.sceneBinding = createSceneBinding(moduleNamespace)
@@ -248,12 +262,95 @@ export class Core {
     await this.eventBus.emit('screen:loaded', screenEvent)
   }
 
-  // シナリオを最後まで実行する
+  // シナリオを最後まで実行する。
+  // 画面のボタンからロード・タイトルへ戻ったとき（jumpFromUi）は loopGeneration が変わり、それまでのループはそこで抜ける
   async runScenarioLoop() {
-    while (this.scenarioManager.hasNext()) {
+    const generation = this.loopGeneration
+    while (generation === this.loopGeneration && this.scenarioManager.hasNext()) {
       await this.runScenario()
       await this.yieldToBrowser()
     }
+  }
+
+  // ループの外（画面のボタン）から、シナリオを回し直す。落ちたときは start() と同じく知らせる
+  async restartScenarioLoop() {
+    try {
+      await this.runScenarioLoop()
+    } catch (error) {
+      await logError(error, 'Error in runScenario')
+      alert(`システムエラーが発生しました。\n詳細はコンソールで確認してください。:\n${error.message}`)
+    }
+  }
+
+  /**
+   * 画面のボタン（ロードの窓・タイトルへ）から、シーンを読み替える。
+   * 今のタグの続き（文のクリック待ち・選択肢を選んでいるところ）は捨てて、<load>・<route> と同じ処理で読み替え、
+   * そこから新しくシナリオを回す。捨てた待ちは、もう進まない（clickWait・autoWait が loopGeneration を見る）
+   */
+  async jumpFromUi(type, line) {
+    if (this.isJumping) return
+    this.isJumping = true
+    try {
+      await this.settleText()
+      this.loopGeneration = (this.loopGeneration ?? 0) + 1
+      this.isNext = false
+      this.isClickWaiting = false
+      this.isRunningCommand = false
+      this.currentCommand = null
+      if (this.drawer) this.drawer.isSkip = false
+      try {
+        await this.dispatch(type, line)
+      } catch (error) {
+        console.warn(`[WebTaleKit] ${type === 'load' ? 'ロード' : 'タイトルへの移動'}に失敗しました`, error)
+      }
+    } finally {
+      this.isJumping = false
+    }
+    await this.restartScenarioLoop()
+  }
+
+  // 文字送りの途中なら、残りを一気に出させてクリック待ちまで進める（捨てる文が、新しい画面のメッセージ窓に書き込み続けないように）
+  async settleText(limit = 2000) {
+    const isText = () => ['text', 'say'].includes(String(this.currentCommand?.type || 'text').toLowerCase())
+    for (let t = 0; t < limit; t += 16) {
+      if (!this.isRunningCommand || this.isClickWaiting || !isText()) return
+      if (this.drawer) this.drawer.isSkip = true
+      await sleep(16)
+    }
+  }
+
+  // タイトルのシーン（engineConfig の titleScene。無ければ title）
+  getTitleScene() {
+    return this.engineConfig?.titleScene || 'title'
+  }
+
+  // セーブ・ロードの窓の枠の数（engineConfig の saveSlots。無ければ 6）
+  getSlotCount() {
+    return normalizeSlotCount(this.engineConfig?.saveSlots)
+  }
+
+  /**
+   * セーブの窓から、その枠へセーブする（<save slot="…" message="false"> と同じ）。
+   * タグの途中（文のクリック待ちなど）なら、ロードしたときにそのタグからやり直せる位置を記録する
+   */
+  async saveFromUi(slot) {
+    return this.dispatch('save', { slot: String(slot), message: false, resumeCurrent: this.isRunningCommand === true })
+  }
+
+  /** ロードの窓から、その枠をロードする（<load slot="…"> と同じ） */
+  async loadFromUi(slot) {
+    if (!this.hasSave(slot)) {
+      console.warn(`[WebTaleKit] 枠 ${slot} にセーブがありません`)
+      return
+    }
+    return this.jumpFromUi('load', { slot: String(slot) })
+  }
+
+  /** タイトルのシーンへ戻る（<route to="…"> と同じ）。いまタイトルにいるときは何もしない */
+  async goTitle() {
+    const to = this.getTitleScene()
+    if ((this.sceneFileName ?? this.scenarioManager.getSceneName()) === to) return
+    return this.jumpFromUi('route', { to })
   }
 
   // 続けて動いた時間が budget ミリ秒を超えたら、一度ブラウザに制御を返す（描画・クリック・キーを処理させる）。
@@ -296,9 +393,21 @@ export class Core {
       }
     }
 
-    scenarioObject = await this.httpHandler(scenarioObject)
+    // 今どのタグの途中か（画面のセーブの窓・ロードの窓が見る）
+    this.isRunningCommand = true
+    this.currentCommand = scenarioObject
+    const generation = this.loopGeneration
+    try {
+      scenarioObject = await this.httpHandler(scenarioObject)
 
-    await this.commandRegistry.execute(scenarioObject, this.getExecutionContext())
+      await this.commandRegistry.execute(scenarioObject, this.getExecutionContext())
+    } finally {
+      // jumpFromUi で捨てたループのタグが、あとから終わっても、新しいループの印を消さない
+      if (generation === this.loopGeneration) {
+        this.isRunningCommand = false
+        this.currentCommand = null
+      }
+    }
   }
 
   // 以下のxxxHandlerは、src/commands/ 配下の各CommandHandlerへ委譲する薄いラッパー。
@@ -357,8 +466,11 @@ export class Core {
   // オートの待ち。ms 経つかスキップが入ったら true、途中でオートが切れたら false。
   // ひとつの長い sleep だと、待ち始めたあとにオートを切っても時間が来れば進んでしまうので、細かく刻んで見直す
   async autoWait(ms, step = 50) {
+    const generation = this.loopGeneration
     for (let left = ms; left > 0; left -= step) {
       await sleep(Math.min(step, left))
+      // jumpFromUi で捨てたループの待ちは、もう進めない
+      if (generation !== this.loopGeneration) return new Promise(() => {})
       if (this.isSkip) return true
       if (!this.isAuto) return false
     }
@@ -388,8 +500,14 @@ export class Core {
     this.isClickWaiting = true
     // page は、文の途中のページ送りの待ちなら true（文の終わりの待ちと見た目を変えたい画面のため）
     await this.eventBus.emit('clickWait:start', { page: this.isPageWaiting === true })
+    const generation = this.loopGeneration
     await new Promise((resolve) => {
       const intervalId = setInterval(() => {
+        // jumpFromUi で捨てたループの待ちは、もう進めない（新しいループのクリックを横取りしないように）
+        if (generation !== this.loopGeneration) {
+          clearInterval(intervalId)
+          return
+        }
         if (this.isNext || this.isAuto || this.isSkip) {
           this.drawer.setVisibility('#waitCircle', false)
           clearInterval(intervalId)
@@ -729,7 +847,7 @@ export class Core {
   /**
    * 画面テンプレートの要素の id に、挙動を結ぶ。押しても文は進まない。
    *   game.bindUi('saveButton', () => game.save(1))   // ゲームが書いた関数（{ element, event } を受け取る）
-   *   game.bindUi('autoButton', 'auto')               // エンジンの操作（auto・skip・hide・log）
+   *   game.bindUi('autoButton', 'auto')               // エンジンの操作（auto・skip・hide・log・save・load・title）
    * 対応は id で覚えるので、start() の前でも、画面テンプレートが入れ替わったあとでも効く。
    * 同じ id にもう一度結ぶと、あとの挙動に置き換わる
    */

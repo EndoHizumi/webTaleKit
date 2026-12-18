@@ -36,8 +36,17 @@ describe('Core.bindUi', () => {
   test('id が空、挙動が関数でも決まった名前でもないときは、その場でエラーにする', () => {
     const core = createCore()
     expect(() => core.bindUi('', () => {})).toThrow('bindUi')
-    expect(() => core.bindUi('x', 'save')).toThrow('bindUi("x")')
+    expect(() => core.bindUi('x', 'quicksave')).toThrow('bindUi("x")')
     expect(() => core.bindUi('x', undefined)).toThrow('bindUi("x")')
     expect(core.uiBindings.size).toBe(0)
+  })
+
+  test('save・load・title も結べる。知らない名前のエラーには、使える名前が並ぶ', () => {
+    const core = createCore()
+    core.bindUi('saveButton', 'save').bindUi('loadButton', 'load').bindUi('titleButton', 'title')
+    expect(core.uiBindings.get('saveButton')).toBe('save')
+    expect(core.uiBindings.get('loadButton')).toBe('load')
+    expect(core.uiBindings.get('titleButton')).toBe('title')
+    expect(() => core.bindUi('x', 'menu')).toThrow('auto・skip・hide・log・save・load・title')
   })
 })

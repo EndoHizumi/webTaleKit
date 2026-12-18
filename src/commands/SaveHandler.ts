@@ -16,6 +16,20 @@ export class SaveHandler implements CommandHandler {
     // 取り込まないと、次に {{…}} や if を通るまでの古い値がセーブに入る
     if (core.sceneBinding && core.sceneFile) pullSceneVariables(core.sceneBinding, core.sceneFile)
 
+    // 画面のセーブの窓から、タグの途中（文のクリック待ち・選択肢を選んでいるところ）でセーブしたとき（resumeCurrent）は、
+    // そのタグからやり直せるよう、1 つ前の位置を記録する（次の位置だと、ロードしたとき今の文や選択肢が飛ばされる）。
+    // 今の文はやり直すときにもう一度ログに入るので、ログからは外しておく
+    let index = scenarioManager.getIndex()
+    let backlog = scenarioManager.getBacklog ? scenarioManager.getBacklog() : []
+    if (line.resumeCurrent && index > 0) {
+      index -= 1
+      const current = (scenarioManager.getScenario() ?? [])[index]
+      const type = String(current?.type || 'text').toLowerCase()
+      if ((type === 'text' || type === 'say') && !isFalseAttr(current?.log)) backlog = backlog.slice(0, -1)
+    }
+    const progress = JSON.parse(JSON.stringify((scenarioManager as any).progress))
+    if (progress && typeof progress === 'object') progress.currentIndex = index
+
     const saveData = {
       slot: slot,
       name: name,
@@ -23,15 +37,17 @@ export class SaveHandler implements CommandHandler {
       // 一覧に出す要約（<save summary="…"> か、シーンの saveSummary()）
       summary: resolveSaveSummary(line, core.sceneFile, core.expandVariable?.bind(core)),
       scenarioManager: {
-        progress: JSON.parse(JSON.stringify((scenarioManager as any).progress)),
+        progress,
         sceneName: scenarioManager.getSceneName() || core.sceneConfig.name,
-        currentIndex: scenarioManager.getIndex(),
+        currentIndex: index,
         history: scenarioManager.getHistory ? [...scenarioManager.getHistory()] : [],
         // 選択肢で差し込まれた分岐（sub: true）を含む、今のシナリオ。currentIndex はこの配列の位置を指す
         scenario: JSON.parse(JSON.stringify(scenarioManager.getScenario() ?? [])),
-        backlog: scenarioManager.getBacklog ? scenarioManager.getBacklog() : [],
+        backlog,
       },
       sceneConfig: core.sceneConfig,
+      // 読み直すシーンファイルの名前。scenarioManager.sceneName は sceneConfig.name なので、ファイル名と違うとロードで読めなかった
+      sceneFile: core.sceneFileName || null,
       // シーン変数（<script> から export した値のうち、JSON にできるもの）
       sceneVariables: captureSceneVariables(core.sceneFile),
       // 背景は backgroundImage に分けて入れる（前からの形）

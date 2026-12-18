@@ -81,3 +81,32 @@ describe('LoadHandler の履歴の復元（#242）', () => {
     expect(core.store.get('save_2').scenarioManager.history).toEqual(core.store.get('save_1').scenarioManager.history)
   })
 })
+
+describe('シーンファイルの名前と sceneConfig.name が違うシーン', () => {
+  test('セーブしたときに読んでいたシーンファイル（<route to> の名前）を読み直す', async () => {
+    const sm = new ScenarioManager()
+    sm.setScenario([{ type: 'text', content: ['a'] }], 'choice')
+    // loadScreen が sceneConfig.name を入れる
+    sm.setSceneName('choice_demo')
+    const context = makeContext(sm)
+    const { core } = context as any
+    core.sceneFileName = 'choice'
+    core.sceneConfig = { name: 'choice_demo' }
+    await new SaveHandler().execute({ type: 'save', slot: 1, message: false } as any, context)
+    await new LoadHandler().execute({ type: 'load', slot: 1, message: false } as any, context)
+    expect(core.loadScene).toHaveBeenCalledWith('choice')
+    expect(sm.getSceneName()).toBe('choice_demo')
+  })
+
+  test('sceneFile の無い古いセーブは、今までどおり sceneName を読む', async () => {
+    const sm = new ScenarioManager()
+    sm.setScenario([{ type: 'text', content: ['a'] }], 'scene1')
+    sm.setSceneName('scene1')
+    const context = makeContext(sm)
+    const { core } = context as any
+    await new SaveHandler().execute({ type: 'save', slot: 1, message: false } as any, context)
+    expect(core.store.get('save_1').sceneFile).toBeNull()
+    await new LoadHandler().execute({ type: 'load', slot: 1, message: false } as any, context)
+    expect(core.loadScene).toHaveBeenCalledWith('scene1')
+  })
+})

@@ -1,4 +1,16 @@
-import { bindUiActions, renderBacklogHtml, syncActionButtons, isActionKey, findBound, UiBindings } from './uiActions'
+import {
+  bindUiActions,
+  renderBacklogHtml,
+  renderSaveLoadHtml,
+  formatSaveDate,
+  normalizeSlotCount,
+  syncActionButtons,
+  isActionKey,
+  findBound,
+  UiBindings,
+  UiActionHost,
+} from './uiActions'
+import type { SaveSlotSummary } from '../utils/saveSlots'
 
 // ---- テスト用の小さな DOM（このテストで使うセレクタだけを解釈する） ----
 type Listener = { fn: (e: any) => void; capture: boolean }
@@ -47,6 +59,23 @@ class FakeEl {
     this.children = []
     if (v.includes('wtk-backlog-list')) this.append(new FakeEl({ cls: ['wtk-backlog-list'] }))
     if (v.includes('wtk-backlog-close')) this.append(new FakeEl({ cls: ['wtk-backlog-close'] }))
+    // セーブ・ロードの窓：枠のボタン（data-slot・disabled・クラス）と閉じるボタン
+    for (const m of Array.from(v.matchAll(/<button type="button" class="([^"]*)" data-slot="([^"]*)"( disabled)?>/g))) {
+      const attrs: Record<string, string> = { 'data-slot': m[2] }
+      if (m[3]) attrs.disabled = ''
+      this.append(new FakeEl({ cls: m[1].split(' '), attrs }))
+    }
+    if (v.includes('wtk-saveload-close')) this.append(new FakeEl({ cls: ['wtk-saveload-close'] }))
+  }
+  hasAttribute(k: string) {
+    return k in this.attrs
+  }
+  get disabled() {
+    return 'disabled' in this.attrs
+  }
+  focused = false
+  focus() {
+    this.focused = true
   }
   get innerHTML() {
     return this.innerHTMLValue
@@ -74,7 +103,7 @@ class FakeEl {
       const s = part.trim()
       if (s === '*') return true
       if (s.startsWith('#')) return this.id === s.slice(1)
-      if (s.startsWith('.')) return this.classList.contains(s.slice(1))
+      if (s.startsWith('.')) return s.slice(1).split('.').every((c) => this.classList.contains(c))
       const m = s.match(/^\[([\w-]+)(?:="([^"]*)")?\]$/)
       if (m) return m[2] === undefined ? m[1] in this.attrs : this.attrs[m[1]] === m[2]
       return false
@@ -129,7 +158,7 @@ function dispatch(target: FakeEl, type: string, extra: Record<string, any> = {})
   }
 }
 
-function setup(backlog = [{ name: 'コルネイユ', text: '遅いぞ。' }], bindings: UiBindings = new Map()) {
+function setup(backlog = [{ name: 'コルネイユ', text: '遅いぞ。' }], bindings: UiBindings = new Map(), extra: Partial<UiActionHost> = {}) {
   const docListeners: any[] = []
   const doc: any = {
     head: new FakeEl(),
@@ -149,6 +178,9 @@ function setup(backlog = [{ name: 'コルネイユ', text: '遅いぞ。' }], bi
   const skip = btn('skip')
   const hide = btn('hide')
   const log = btn('log')
+  const save = btn('save')
+  const load = btn('load')
+  const title = btn('title')
   const state = { auto: false, skip: false }
   const host = {
     getState: () => ({ ...state }),
@@ -156,12 +188,13 @@ function setup(backlog = [{ name: 'コルネイユ', text: '遅いぞ。' }], bi
     setSkip: (on: boolean) => (state.skip = on),
     getBacklog: () => backlog,
     getBindings: () => bindings,
+    ...extra,
   }
   // 文を進めるクリック（エンジンの input:bind と同じく、コンテナの bubble）
   const onNext = jest.fn()
   container.addEventListener('click', onNext)
   const ui = bindUiActions(container as any, host)
-  return { container, msg, choices, menu, auto, skip, hide, log, state, onNext, ui, bindings }
+  return { container, msg, choices, menu, auto, skip, hide, log, save, load, title, state, onNext, ui, bindings }
 }
 
 describe('data-wtk-action のボタン', () => {
@@ -423,5 +456,249 @@ describe('ログを閉じたあとのフォーカス', () => {
     dispatch(myLog, 'click', { detail: 1 })
     dispatch(t.container.querySelector('.wtk-backlog')!, 'close')
     expect(focus).toHaveBeenCalledTimes(1)
+  })
+})
+
+// ---- セーブ・ロードの窓と「タイトルへ」 ----
+const summary = (slot: string, over: Partial<SaveSlotSummary> = {}): SaveSlotSummary => ({
+  slot,
+  name: `セーブ${slot}`,
+  timestamp: new Date(2026, 11, 19, 14, 30).toISOString(),
+  sceneName: 'cafe',
+  summary: null,
+  ...over,
+})
+
+// store の代わり。枠の名前 → 要約
+function saveHost(saved: Record<string, SaveSlotSummary> = {}, count?: number) {
+  const host = {
+    slotCount: jest.fn(() => count as number),
+    getSlot: jest.fn((slot: string) => saved[slot] ?? null),
+    save: jest.fn(async (slot: string) => {
+      saved[slot] = summary(slot)
+    }),
+    load: jest.fn(async (_slot: string) => {}),
+    goTitle: jest.fn(async () => {}),
+  }
+  return host
+}
+const flush = () => new Promise((r) => setTimeout(r, 0))
+const slotsOf = (dialog: FakeEl) => dialog.querySelectorAll('.wtk-slot')
+
+describe('data-wtk-action="save"・"load"', () => {
+  test('セーブ：<dialog class="wtk-saveload wtk-save"> を開き、枠は saveSlots の数だけ。空いている枠も押せる', () => {
+    const h = saveHost({ '2': summary('2', { summary: '3日目' }) }, 4)
+    const t = setup(undefined, undefined, h)
+    dispatch(t.save, 'click')
+    const dialog = t.container.querySelector('.wtk-saveload')!
+    expect(dialog.classList.contains('wtk-save')).toBe(true)
+    expect(dialog.classList.contains('wtk-load')).toBe(false)
+    expect(dialog.getAttribute('open')).toBe('')
+    expect(dialog.innerHTML).toContain('<div class="wtk-saveload-title">セーブ</div>')
+    const slots = slotsOf(dialog)
+    expect(slots.map((b) => b.getAttribute('data-slot'))).toEqual(['1', '2', '3', '4'])
+    expect(slots.map((b) => b.classList.contains('is-empty'))).toEqual([true, false, true, true])
+    expect(slots.some((b) => b.disabled)).toBe(false)
+    expect(t.onNext).not.toHaveBeenCalled()
+  })
+
+  test('ロード：wtk-load で開く。空いている枠は disabled。quick があれば「クイック」の枠が先頭', () => {
+    const h = saveHost({ quick: summary('quick'), '1': summary('1') }, 3)
+    const t = setup(undefined, undefined, h)
+    dispatch(t.load, 'click')
+    const dialog = t.container.querySelector('.wtk-saveload')!
+    expect(dialog.classList.contains('wtk-load')).toBe(true)
+    expect(dialog.innerHTML).toContain('<div class="wtk-saveload-title">ロード</div>')
+    const slots = slotsOf(dialog)
+    expect(slots.map((b) => b.getAttribute('data-slot'))).toEqual(['quick', '1', '2', '3'])
+    expect(slots[0].classList.contains('is-quick')).toBe(true)
+    expect(dialog.innerHTML).toContain('<span class="wtk-slot-no">クイック</span>')
+    expect(slots.map((b) => b.disabled)).toEqual([false, false, true, true])
+  })
+
+  test('ロード：quick が無ければ「クイック」の枠は出さない。セーブの窓には quick を出さない', () => {
+    const t = setup(undefined, undefined, saveHost({}, 2))
+    dispatch(t.load, 'click')
+    expect(slotsOf(t.container.querySelector('.wtk-saveload')!).map((b) => b.getAttribute('data-slot'))).toEqual(['1', '2'])
+    const t2 = setup(undefined, undefined, saveHost({ quick: summary('quick') }, 2))
+    dispatch(t2.save, 'click')
+    expect(slotsOf(t2.container.querySelector('.wtk-saveload')!).map((b) => b.getAttribute('data-slot'))).toEqual(['1', '2'])
+  })
+
+  test('枠を押すと、その枠へセーブして閉じる。開いているあいだ止めたオートは、閉じると戻る', async () => {
+    const h = saveHost({}, 6)
+    const t = setup(undefined, undefined, h)
+    dispatch(t.auto, 'click')
+    dispatch(t.save, 'click')
+    expect(t.state.auto).toBe(false)
+    const dialog = t.container.querySelector('.wtk-saveload')!
+    dispatch(slotsOf(dialog)[2], 'click')
+    // 閉じてからセーブする（窓とオートを止めた状態は記録しない）
+    expect(t.container.querySelector('.wtk-saveload')).toBeNull()
+    expect(t.state.auto).toBe(true)
+    await flush()
+    expect(h.save).toHaveBeenCalledWith('3')
+    expect(t.onNext).not.toHaveBeenCalled()
+  })
+
+  test('ロード：セーブのある枠を押すと、閉じてからロードする。空いている枠は押しても何もしない', async () => {
+    const h = saveHost({ '2': summary('2') }, 3)
+    const t = setup(undefined, undefined, h)
+    dispatch(t.load, 'click')
+    const dialog = t.container.querySelector('.wtk-saveload')!
+    dispatch(slotsOf(dialog)[0], 'click')
+    await flush()
+    expect(h.load).not.toHaveBeenCalled()
+    expect(t.container.querySelector('.wtk-saveload')).not.toBeNull()
+    dispatch(slotsOf(dialog)[1], 'click')
+    expect(t.container.querySelector('.wtk-saveload')).toBeNull()
+    await flush()
+    expect(h.load).toHaveBeenCalledWith('2')
+  })
+
+  test('ロードに失敗しても、console.warn に出すだけで止まらない', async () => {
+    const h = saveHost({ '1': summary('1') }, 1)
+    h.load.mockRejectedValueOnce(new Error('boom'))
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+    const t = setup(undefined, undefined, h)
+    dispatch(t.load, 'click')
+    dispatch(slotsOf(t.container.querySelector('.wtk-saveload')!)[0], 'click')
+    await flush()
+    await flush()
+    expect(warn).toHaveBeenCalled()
+    warn.mockRestore()
+    dispatch(t.auto, 'click')
+    expect(t.state.auto).toBe(true)
+  })
+
+  test('閉じるボタン・枠の外・Esc（close）で、何もせずに閉じる', async () => {
+    const h = saveHost({}, 2)
+    const t = setup(undefined, undefined, h)
+    dispatch(t.save, 'click')
+    dispatch(t.container.querySelector('.wtk-saveload-close')!, 'click')
+    expect(t.container.querySelector('.wtk-saveload')).toBeNull()
+    dispatch(t.save, 'click')
+    dispatch(t.container.querySelector('.wtk-saveload')!, 'click')
+    expect(t.container.querySelector('.wtk-saveload')).toBeNull()
+    dispatch(t.load, 'click')
+    dispatch(t.container.querySelector('.wtk-saveload')!, 'close')
+    expect(t.container.querySelector('.wtk-saveload')).toBeNull()
+    await flush()
+    expect(h.save).not.toHaveBeenCalled()
+    expect(h.load).not.toHaveBeenCalled()
+    expect(t.onNext).not.toHaveBeenCalled()
+  })
+
+  test('窓の中のキーは、文を進める側へ届かない', () => {
+    const t = setup(undefined, undefined, saveHost({}, 2))
+    const keydown = jest.fn()
+    t.container.addEventListener('keydown', keydown)
+    dispatch(t.save, 'click')
+    dispatch(slotsOf(t.container.querySelector('.wtk-saveload')!)[0], 'keydown', { key: 'Enter' })
+    expect(keydown).not.toHaveBeenCalled()
+  })
+
+  test('キーボードで開いたら最初の押せる枠にフォーカスし、閉じてもゲームへは戻さない。マウスで開いたら閉じたときゲームへ戻す', () => {
+    const t = setup(undefined, undefined, saveHost({ '2': summary('2') }, 3))
+    const focus = jest.fn()
+    ;(t.container as any).focus = focus
+    dispatch(t.load, 'click', { detail: 0 })
+    const slots = slotsOf(t.container.querySelector('.wtk-saveload')!)
+    expect(slots.map((b) => b.focused)).toEqual([false, true, false])
+    dispatch(t.container.querySelector('.wtk-saveload-close')!, 'click')
+    expect(focus).not.toHaveBeenCalled()
+    dispatch(t.save, 'click', { detail: 1 })
+    expect(focus).not.toHaveBeenCalled()
+    dispatch(t.container.querySelector('.wtk-saveload')!, 'close')
+    expect(focus).toHaveBeenCalledTimes(1)
+  })
+
+  test('ログとセーブの窓は同時に開かない', () => {
+    const t = setup(undefined, undefined, saveHost({}, 2))
+    dispatch(t.log, 'click')
+    dispatch(t.save, 'click')
+    expect(t.container.querySelector('.wtk-saveload')).toBeNull()
+  })
+
+  test('id に save・load・title を結んだボタンでも同じに動く', async () => {
+    const h = saveHost({}, 2)
+    const t = setup(undefined, undefined, h)
+    const mySave = t.menu.append(new FakeEl({ id: 'mySave' }))
+    const myTitle = t.menu.append(new FakeEl({ id: 'myTitle' }))
+    t.bindings.set('mySave', 'save')
+    t.bindings.set('myTitle', 'title')
+    dispatch(mySave, 'click')
+    expect(t.container.querySelector('.wtk-saveload.wtk-save')).not.toBeNull()
+    dispatch(t.container.querySelector('.wtk-saveload-close')!, 'click')
+    dispatch(myTitle, 'click')
+    await flush()
+    expect(h.goTitle).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('data-wtk-action="title"', () => {
+  test('押すと goTitle を呼ぶ。確認の窓は出さず、文も進まない', async () => {
+    const h = saveHost()
+    const t = setup(undefined, undefined, h)
+    dispatch(t.title, 'click')
+    await flush()
+    expect(h.goTitle).toHaveBeenCalledTimes(1)
+    expect(t.container.querySelector('dialog, .wtk-saveload')).toBeNull()
+    expect(t.onNext).not.toHaveBeenCalled()
+  })
+})
+
+describe('セーブ・ロード・タイトルの口が無い呼び出し元', () => {
+  test('save・load・title を押しても何もしない（窓も開かず、落ちず、文も進まない）', async () => {
+    const t = setup()
+    dispatch(t.save, 'click')
+    dispatch(t.load, 'click')
+    dispatch(t.title, 'click')
+    await flush()
+    expect(t.container.querySelector('.wtk-saveload')).toBeNull()
+    expect(t.onNext).not.toHaveBeenCalled()
+    // ほかのボタンは今までどおり
+    dispatch(t.auto, 'click')
+    expect(t.state.auto).toBe(true)
+  })
+})
+
+describe('renderSaveLoadHtml', () => {
+  test('要約は summary（文字列・数）→ 名前 → シーン名 の順。文字はエスケープする', () => {
+    const saved: Record<string, SaveSlotSummary> = {
+      '1': summary('1', { summary: '<b>3日目</b>' }),
+      '2': summary('2', { summary: 120 }),
+      '3': summary('3', { summary: { day: 3 }, name: 'A&B' }),
+      '4': summary('4', { summary: null, name: '', sceneName: 'cafe"counter' }),
+      // 名前を付けずにセーブしたとき（SaveHandler が「セーブ5」と付ける）は、シーン名を出す
+      '5': summary('5', { summary: null, name: 'セーブ5', sceneName: 'opening' }),
+    }
+    const html = renderSaveLoadHtml('load', 5, (s) => saved[s] ?? null)
+    expect(html).toContain('<span class="wtk-slot-summary">&lt;b&gt;3日目&lt;/b&gt;</span>')
+    expect(html).toContain('<span class="wtk-slot-summary">120</span>')
+    expect(html).toContain('<span class="wtk-slot-summary">A&amp;B</span>')
+    expect(html).toContain('<span class="wtk-slot-summary">cafe&quot;counter</span>')
+    expect(html).toContain('<span class="wtk-slot-summary">opening</span>')
+  })
+
+  test('枠の形（番号・日時・要約、空き）と閉じるボタン', () => {
+    const html = renderSaveLoadHtml('save', 2, (s) => (s === '1' ? summary('1', { summary: 'カフェ' }) : null))
+    expect(html).toBe(
+      '<div class="wtk-saveload-panel"><div class="wtk-saveload-title">セーブ</div><div class="wtk-saveload-list">' +
+        '<button type="button" class="wtk-slot" data-slot="1"><span class="wtk-slot-no">No.1</span><span class="wtk-slot-date">2026/12/19 14:30</span><span class="wtk-slot-summary">カフェ</span></button>' +
+        '<button type="button" class="wtk-slot is-empty" data-slot="2"><span class="wtk-slot-no">No.2</span><span class="wtk-slot-empty">空き</span></button>' +
+        '</div><button type="button" class="wtk-saveload-close">閉じる</button></div>',
+    )
+  })
+
+  test('formatSaveDate・normalizeSlotCount', () => {
+    expect(formatSaveDate(new Date(2026, 0, 2, 3, 4).toISOString())).toBe('2026/01/02 03:04')
+    expect(formatSaveDate('')).toBe('')
+    expect(formatSaveDate('not a date')).toBe('')
+    expect(normalizeSlotCount(8)).toBe(8)
+    expect(normalizeSlotCount('4')).toBe(4)
+    expect(normalizeSlotCount(undefined)).toBe(6)
+    expect(normalizeSlotCount(0)).toBe(6)
+    expect(normalizeSlotCount('x')).toBe(6)
   })
 })

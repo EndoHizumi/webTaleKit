@@ -250,11 +250,24 @@ export class DefaultUIHandler {
       inputAbortController = new AbortController()
       const { signal } = inputAbortController
       const { onNext, setSkip, toggleAuto, toggleSkip, getState, setAuto, setSkipMode, getBacklog, getUiBindings } = data
-      // テンプレートの data-wtk-action ボタン（オート・スキップ・隠す・ログ）。文を進めるクリックより先に受け取る
+      const { slotCount, getSlot, saveToSlot, loadFromSlot, goTitle } = data
+      // テンプレートの data-wtk-action ボタン（オート・スキップ・隠す・ログ・セーブ・ロード・タイトルへ）。文を進めるクリックより先に受け取る。
+      // slotCount などが無い呼び出し元では、セーブ・ロード・タイトルへのボタンは何もしない
       if (getState && setAuto && setSkipMode) {
         const ui = bindUiActions(
           gameContainer,
-          { getState, setAuto, setSkip: setSkipMode, getBacklog: getBacklog || (() => []), getBindings: getUiBindings },
+          {
+            getState,
+            setAuto,
+            setSkip: setSkipMode,
+            getBacklog: getBacklog || (() => []),
+            getBindings: getUiBindings,
+            slotCount,
+            getSlot,
+            save: saveToSlot,
+            load: loadFromSlot,
+            goTitle,
+          },
           signal,
         )
         syncUiActions = ui.sync

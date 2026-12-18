@@ -19,12 +19,14 @@ export class LoadHandler implements CommandHandler {
     const saveData = JSON.parse(JSON.stringify(saveDataRaw))
 
     const sceneName = saveData.scenarioManager.sceneName || saveData.sceneConfig.name
-    if (!sceneName) {
+    // 読み直すファイルは、セーブしたときのシーンファイルの名前（古いセーブには無いので、そのときは sceneName）
+    const sceneFile = saveData.sceneFile || sceneName
+    if (!sceneFile) {
       throw new Error('Scene name not found in save data')
     }
 
     // シーンとプログレスを復元
-    await core.loadScene(sceneName)
+    await core.loadScene(sceneFile)
     // シーン変数を保存したときの値に戻す（loadScene で初期値に戻っているため、その後で）。
     // sceneVariables のない古いセーブでは何もしない
     restoreSceneVariables(core.sceneFile, saveData.sceneVariables, core.sceneBinding)

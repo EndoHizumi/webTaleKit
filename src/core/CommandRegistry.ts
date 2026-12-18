@@ -34,6 +34,8 @@ export interface CoreFacade {
   // エンジン状態（StateManager導入までの暫定アクセス）
   engineConfig: any
   sceneFile: any
+  /** 読み込んだシーンファイルの名前（<route to> に書く名前。sceneConfig.name とは違うことがある）。古い作りのコアには無い */
+  sceneFileName?: string
   /** タグとシーンのモジュールで変数をそろえるための対応表（src/core/sceneBinding.ts）。古い作りのコアには無い */
   sceneBinding?: any
   sceneConfig: any
