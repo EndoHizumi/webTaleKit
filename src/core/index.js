@@ -148,9 +148,7 @@ export class Core {
         play: true,
       })
       // シナリオを実行する
-      while (this.scenarioManager.hasNext()) {
-        await this.runScenario()
-      }
+      await this.runScenarioLoop()
     } catch (error) {
       // エラーをログに記録（スタックトレース付き）
       await logError(error, 'Error in runScenario')
@@ -248,6 +246,29 @@ export class Core {
 
     // 新しい画面の要素と背景がそろった後
     await this.eventBus.emit('screen:loaded', screenEvent)
+  }
+
+  // シナリオを最後まで実行する
+  async runScenarioLoop() {
+    while (this.scenarioManager.hasNext()) {
+      await this.runScenario()
+      await this.yieldToBrowser()
+    }
+  }
+
+  // 続けて動いた時間が budget ミリ秒を超えたら、一度ブラウザに制御を返す（描画・クリック・キーを処理させる）。
+  // スキップ中の <wait> はすぐ戻るので、<wait>→<jump> の待ちのループに入ると、マイクロタスクだけで回り続けて
+  // 一度もイベントループに戻らず、画面が固まり、スキップを切るクリックも届かなかった。
+  // 毎行で譲るとスキップが遅くなる（setTimeout(0) は 4ms ほど掛かる）ので、時間で区切る
+  async yieldToBrowser(budget = 16) {
+    const now = Date.now()
+    if (this.lastYieldAt === undefined) {
+      this.lastYieldAt = now
+      return
+    }
+    if (now - this.lastYieldAt < budget) return
+    await sleep(0)
+    this.lastYieldAt = Date.now()
   }
 
   async runScenario() {
