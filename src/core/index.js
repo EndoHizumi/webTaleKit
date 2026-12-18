@@ -427,12 +427,13 @@ export class Core {
   }
 
   async getSoundObject(line) {
-    const name = line.name || (line.src || line.voice).split('/').pop()
+    // 読み込み元は src（voice・path も受け付ける）。どれも無いときは、name で前に鳴らした音を探す
+    const soundObjectPath = line.src || line.voice || line.path
+    const name = line.name || (soundObjectPath ? String(soundObjectPath).split('/').pop() : undefined)
     let resource
-    let soundObjectPath = line.src || line.voice
 
     // ファイルの存在確認
-    if (line.src  || line.voice) {
+    if (soundObjectPath) {
       if (!(await this.checkResourceExists(soundObjectPath))) {
         throw new Error(`Sound file not found: ${soundObjectPath}`)
       }
