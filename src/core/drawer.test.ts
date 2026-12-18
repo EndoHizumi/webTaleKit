@@ -1,4 +1,4 @@
-import { Drawer, sortDisplayedImageEntries } from './drawer'
+import { Drawer, sortDisplayedImageEntries, choiceColors } from './drawer'
 
 describe('sortDisplayedImageEntries', () => {
   test('z-index属性で昇順ソートされること', () => {
@@ -172,7 +172,13 @@ describe('選択肢の欄のクリック', () => {
     querySelectorAll(selector: string) {
       return this.children.filter((c) => selector === '.' + c.className)
     }
-    addEventListener() {}
+    listeners: Record<string, (this: FakeElement) => void> = {}
+    addEventListener(type: string, listener: (this: FakeElement) => void) {
+      this.listeners[type] = listener
+    }
+    fire(type: string) {
+      this.listeners[type]?.call(this)
+    }
     getContext() {
       return { fillRect: () => {}, fillStyle: '', canvas: this }
     }
@@ -211,6 +217,54 @@ describe('選択肢の欄のクリック', () => {
     expect(interactiveView.childElementCount).toBe(0)
     expect(interactiveView.style.pointerEvents).toBe('none')
     await expect(result).resolves.toEqual({ selectId: 1, onSelect: ['B'] })
+  })
+
+  test('<item color="green">（文字列）は、通常・hover・select すべてその色になる', async () => {
+    const { drawer, interactiveView } = setup()
+    const result = drawer.drawChoices({ content: [{ id: 0, label: 'イージー', color: 'green', content: [] }] })
+    const button = interactiveView.children[0]
+    const colors = [button.style.color]
+    button.fire('mouseenter')
+    colors.push(button.style.color)
+    button.fire('mousedown')
+    colors.push(button.style.color)
+    button.fire('mouseleave')
+    colors.push(button.style.color)
+    button.onclick!()
+    await result
+    expect(colors).toEqual(['green', 'green', 'green', 'green'])
+  })
+
+  test('color をオブジェクトで渡したときは、従来どおり状態ごとの色になる', async () => {
+    const { drawer, interactiveView } = setup()
+    const color = { default: 'white', hover: 'yellow', select: 'red' }
+    const result = drawer.drawChoices({ content: [{ id: 0, label: 'はい', color, content: [] }] })
+    const button = interactiveView.children[0]
+    const colors = [button.style.color]
+    button.fire('mouseenter')
+    colors.push(button.style.color)
+    button.fire('mousedown')
+    colors.push(button.style.color)
+    button.fire('mouseleave')
+    colors.push(button.style.color)
+    button.onclick!()
+    await result
+    expect(colors).toEqual(['white', 'yellow', 'red', 'white'])
+  })
+})
+
+describe('choiceColors', () => {
+  test('文字列はその色を 3 つすべてに使う', () => {
+    expect(choiceColors('#ff0000')).toEqual({ default: '#ff0000', hover: '#ff0000', select: '#ff0000' })
+  })
+
+  test('指定なし・空文字は黒', () => {
+    expect(choiceColors(undefined)).toEqual({ default: 'black', hover: 'black', select: 'black' })
+    expect(choiceColors('')).toEqual({ default: 'black', hover: 'black', select: 'black' })
+  })
+
+  test('オブジェクトで hover・select を省いたら default を使う', () => {
+    expect(choiceColors({ default: 'blue' })).toEqual({ default: 'blue', hover: 'blue', select: 'blue' })
   })
 })
 
