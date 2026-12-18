@@ -4,6 +4,7 @@ export class ImageObject {
   private canvas: HTMLCanvasElement
   private ctx: CanvasRenderingContext2D
   private filter: string[] = []
+  private opacity = 1
 
   constructor() {
     // 画像の読み込みと表示処理
@@ -53,7 +54,13 @@ export class ImageObject {
     })
   }
 
+  // 自分のキャンバスを描き直す。前の絵の上に重ねないよう、毎回消してから、
+  // いま掛かっている効果（filter）と不透明度（opacity）で 1 回だけ描く。
+  // 以前は消さずに重ね描きしていたので、opacity を下げても下の不透明な絵が残り、半透明にならなかった
   draw(reverse = false): ImageObject {
+    this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height)
+    this.ctx.filter = this.filter.length > 0 ? this.filter.join(' ') : 'none'
+    this.ctx.globalAlpha = this.opacity
     if (reverse) {
       this.ctx.save();
       this.ctx.scale(-1, 1);
@@ -65,52 +72,40 @@ export class ImageObject {
     return this
   }
 
-  // 画像の透明度を変更
+  getOpacity(): number {
+    return this.opacity
+  }
+
+  // 画像の透明度を変更（0〜1）。描き先（drawer）の globalAlpha とは掛け合わさるので、フェードとも両立する
   setOpacity(opacity: number): ImageObject {
-    this.ctx.drawImage(this.image, 0, 0)
-    // 透明度を設定
-    this.ctx.globalAlpha = opacity
-    return this
+    const value = Number(opacity)
+    this.opacity = Number.isFinite(value) ? Math.min(Math.max(value, 0), 1) : 1
+    return this.draw()
   }
 
   // アニメーション(フェードイン/フェードアウト)
 
   // セピア化
   setSepia(num = 100): ImageObject {
-    this.ctx.drawImage(this.image, 0, 0)
-    // フィルターをかける
     this.filter.push(`sepia(${num}%)`)
-    this.ctx.filter = this.filter.join(' ')
-    // 画像データを取得
     return this.draw()
   }
 
   // モノクロ化
   setMonochrome(num = 100): ImageObject {
-    this.ctx.drawImage(this.image, 0, 0)
-    // フィルターをかける
     this.filter.push(`grayscale(${num}%)`)
-    this.ctx.filter = this.filter.join(' ')
-    // 画像データを取得
     return this.draw()
   }
 
   // ぼかし
   setBlur(num = 2): ImageObject {
-    this.ctx.drawImage(this.image, 0, 0)
-    // フィルターをかける
     this.filter.push(`blur(${num}px)`)
-    this.ctx.filter = this.filter.join(' ')
-    // 画像データを取得
     return this.draw()
   }
 
-  // フィルターの解除
+  // フィルターの解除（不透明度はそのまま）
   clearFilter(): ImageObject {
-    this.ctx.drawImage(this.image, 0, 0)
-    // フィルターをかける
-    this.ctx.filter = 'none'
-    // 画像データを取得
+    this.filter = []
     return this.draw()
   }
 }

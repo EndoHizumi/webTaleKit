@@ -8,6 +8,22 @@ const getImageLayerOrder = (imageData: any) => {
   return 0
 }
 
+/**
+ * 選択肢（<item color>）の文字色を、通常・hover・select の 3 つにそろえる。
+ * 文字列（color="green"）はその色を 3 つすべてに使う。以前は文字列だと .default が undefined になり、色が変わらなかった。
+ * オブジェクト（{ default, hover, select }）は従来どおり。hover・select を省いたら default を使う。指定なしは黒
+ */
+export function choiceColors(color: any): { default: string; hover: string; select: string } {
+  if (typeof color === 'string' && color.trim() !== '') {
+    return { default: color, hover: color, select: color }
+  }
+  if (color && typeof color === 'object') {
+    const base = color.default ?? 'black'
+    return { default: base, hover: color.hover ?? base, select: color.select ?? base }
+  }
+  return { default: 'black', hover: 'black', select: 'black' }
+}
+
 export const sortDisplayedImageEntries = (displayedImages: any): Array<[string, any]> => {
   return Object.entries(displayedImages)
     .map((entry, index) => ({
@@ -336,7 +352,8 @@ export class Drawer {
         button.style.top = choice.position?.y || 0
         button.style.left = choice.position?.x || 0
       }
-      button.style.color = choice.color !== undefined ? choice.color.default : 'black'
+      const colors = choiceColors(choice.color)
+      button.style.color = colors.default
       // 2列レイアウトの場合は幅を調整
       button.style.width = useTwoColumns ? 'calc(50% - 10px)' : '100%'
       button.style.height = '50px'
@@ -348,17 +365,17 @@ export class Drawer {
       button.addEventListener('mouseenter', function () {
         // マウスが要素の上にあるときの背景色
         this.style.backgroundImage = `url(${hoverImage})`
-        this.style.color = choice.color !== undefined ? choice.color.hover : 'black'
+        this.style.color = colors.hover
       })
       button.addEventListener('mouseleave', function () {
         // マウスが要素から離れたときの背景色
         this.style.backgroundImage = `url(${defaultImage})`
-        this.style.color = choice.color !== undefined ? choice.color.default : 'black'
+        this.style.color = colors.default
       })
       button.addEventListener('mousedown', function () {
         // マウスが要素を選択したときの背景色
         this.style.backgroundImage = `url(${selectImage})`
-        this.style.color = choice.color !== undefined ? choice.color.select : 'black'
+        this.style.color = colors.select
       })
       button.innerHTML = choice.label
       button.onclick = () => {

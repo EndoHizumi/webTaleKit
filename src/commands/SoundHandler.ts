@@ -34,7 +34,7 @@ export class SoundHandler implements CommandHandler {
     }
 
     // soundObjectを管理オブジェクトに追加
-    const key = line.name || line.src.split('/').pop()
+    const key = line.name || String(line.src || line.voice || line.path || '').split('/').pop()
     core.usedSounds[key] = {
       audio: soundObject,
     }

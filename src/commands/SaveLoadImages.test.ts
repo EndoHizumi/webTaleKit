@@ -17,7 +17,7 @@ class MockImage {
 ;(global as any).document = {
   // canvas の代わり。掛かっているフィルタ（ctx.filter）と透明度（ctx.globalAlpha）だけ覚える
   createElement: () => {
-    const ctx = { filter: 'none', globalAlpha: 1, drawImage() {}, save() {}, restore() {}, scale() {} }
+    const ctx = { filter: 'none', globalAlpha: 1, clearRect() {}, drawImage() {}, save() {}, restore() {}, scale() {} }
     return { getContext: () => ctx }
   },
 }
@@ -167,7 +167,7 @@ describe('セーブ → ロードで画像が戻る（#321）', () => {
     const after = ctxOf(g.core.displayedImages.Guide)
     expect(after.filter).toBe('sepia(80%) blur(5px)')
     expect(after.filter).toBe(before.filter)
-    expect(after.globalAlpha).toBe('0.5')
+    expect(after.globalAlpha).toBe(0.5)
     // もう一度セーブしても、効果が増えたり消えたりしない
     await g.save()
     expect(g.saved.get('save_1').displayedImages.Guide.effects).toHaveLength(3)
