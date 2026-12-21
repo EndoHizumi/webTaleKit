@@ -145,6 +145,8 @@ export class DefaultUIHandler {
           if (text.type === 'br' || text.type === 'wait') {
             if (text.type === 'br') drawer.drawLineBreak()
             if (text.type === 'wait' && !text.nw) {
+              // 文の中の <wait> で一度止まる。その先は、また 1 文字ずつ出す
+              drawer.flushRest = false
               await waitFn({ wait: text.time })
             }
           } else {

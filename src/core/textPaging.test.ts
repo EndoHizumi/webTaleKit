@@ -244,3 +244,46 @@ describe('Core.waitPage', () => {
     jest.useRealTimers()
   })
 })
+
+describe('Drawer.drawText の「残りを一気に出す」', () => {
+  // 約束が、タイマーを進めずに（文字送りを待たずに）終わったか
+  const settledWithoutTimers = async (promise: Promise<void>) => {
+    let done = false
+    promise.then(() => {
+      done = true
+    })
+    for (let n = 0; n < 50; n++) await Promise.resolve()
+    return done
+  }
+
+  test('文字送り中のクリックで、<br> や色の区切りの先も一気に出す', async () => {
+    jest.useFakeTimers()
+    const { drawer, view } = setup(100)
+    // 1 つめの区切りを出している途中でクリックされた
+    drawer.isSkip = true
+    drawer.readySkip = true
+    expect(await settledWithoutTimers(drawer.drawText('あいうえお', 1000))).toBe(true)
+    // <br> の先の区切り・色つきの区切りも、待たずに出る
+    expect(await settledWithoutTimers(drawer.drawText('かきくけこ', 1000))).toBe(true)
+    const span = new FakeEl('SPAN')
+    expect(await settledWithoutTimers(drawer.drawText('さしす', 1000, span as any))).toBe(true)
+    expect(visible(view)).toBe('あいうえおかきくけこさしす')
+    jest.useRealTimers()
+  })
+
+  test('次の文（clearText）では、また 1 文字ずつ出す', async () => {
+    jest.useFakeTimers()
+    const { drawer, view } = setup(100)
+    drawer.isSkip = true
+    drawer.readySkip = true
+    await settledWithoutTimers(drawer.drawText('あいうえお', 1000))
+    drawer.clearText()
+    const next = drawer.drawText('かきく', 1000)
+    expect(await settledWithoutTimers(next)).toBe(false)
+    expect(visible(view)).toBe('か')
+    await jest.advanceTimersByTimeAsync(3000)
+    await next
+    expect(visible(view)).toBe('かきく')
+    jest.useRealTimers()
+  })
+})
