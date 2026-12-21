@@ -243,6 +243,14 @@ export class DefaultUIHandler {
     //   data.setSkip — (drawerSkip: boolean, coreNext: boolean) => void
     //   再度 input:bind が発行された際は以前のリスナーを先に削除する。
     // ----------------------------------------------------------------
+    // ----------------------------------------------------------------
+    // ui:sync
+    //   オート・スキップのボタンの札を、今の状態に合わせ直す（core.bindUi・unbindUi のあと）
+    // ----------------------------------------------------------------
+    eventBus.on('ui:sync', () => {
+      syncUiActions()
+    })
+
     let inputAbortController: AbortController | null = null
     eventBus.on('input:bind', (data: any) => {
       // 重複登録を防ぐために以前バインドしたリスナーを削除する

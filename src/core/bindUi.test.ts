@@ -6,6 +6,7 @@
 ;(global as any).document = { createElement: () => ({ getContext: () => null }) }
 
 import { Core } from './index'
+import { EventBus } from '../utils/eventBus'
 
 const createCore = () => {
   const core: any = Object.create(Core.prototype)
@@ -48,5 +49,26 @@ describe('Core.bindUi', () => {
     expect(core.uiBindings.get('loadButton')).toBe('load')
     expect(core.uiBindings.get('titleButton')).toBe('title')
     expect(() => core.bindUi('x', 'menu')).toThrow('auto・skip・hide・log・save・load・title')
+  })
+
+  test('結んだとき・外したときに ui:sync を出す（auto・skip のボタンに、すぐ札を付けるため）', () => {
+    const core = createCore()
+    core.eventBus = new EventBus()
+    const seen: string[] = []
+    core.eventBus.on('ui:sync', () => void seen.push(`sync:${core.uiBindings.get('autoButton') ?? '-'}`))
+    core.bindUi('autoButton', 'auto')
+    // 札を合わせ直すときには、もう結び終えている
+    expect(seen).toEqual(['sync:auto'])
+    core.unbindUi('autoButton')
+    expect(seen).toEqual(['sync:auto', 'sync:-'])
+  })
+
+  test('エラーのときは ui:sync を出さない', () => {
+    const core = createCore()
+    core.eventBus = new EventBus()
+    const sync = jest.fn()
+    core.eventBus.on('ui:sync', sync)
+    expect(() => core.bindUi('x', 'menu')).toThrow()
+    expect(sync).not.toHaveBeenCalled()
   })
 })
