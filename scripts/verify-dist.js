@@ -75,16 +75,17 @@ if (fs.existsSync(pkgPath)) {
   }
 }
 
-console.log('## src の .ts がすべて dist に出ているか確認')
+console.log('## src の .ts・.js がすべて dist に出ているか確認')
 // tsconfig.json の include はファイルを 1 つずつ並べる形なので、足し忘れると黙って配布物から抜ける。
 // index.js から辿れないファイル（使う側が直接読み込む padNav など）は上の確認では見つからない（#321）
+// 手書きの .js（src/editor/domParserAdapter.js など）は scripts/copy-js-sources.js が写す。
 function findSources(dir) {
   const found = []
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     const entryPath = path.join(dir, entry.name)
     if (entry.isDirectory()) {
       found.push(...findSources(entryPath))
-    } else if (/\.ts$/i.test(entry.name) && !/\.(test|d)\.ts$/i.test(entry.name)) {
+    } else if (/\.[jt]s$/i.test(entry.name) && !/\.(test|d)\.ts$/i.test(entry.name) && !/\.test\.js$/i.test(entry.name)) {
       found.push(entryPath)
     }
   }
@@ -95,7 +96,8 @@ for (const source of findSources(path.join(repoDir, 'src'))) {
   const rel = path.relative(repoDir, source).replace(/\\/g, '/')
   const built = path.join(distDir, rel.replace(/\.ts$/i, '.js'))
   if (!fs.existsSync(built)) {
-    fail(`dist に出ていません: ${rel}（tsconfig.json の include に足してください）`)
+    const hint = /\.ts$/i.test(rel) ? 'tsconfig.json の include に足してください' : 'scripts/copy-js-sources.js が写しているか確かめてください'
+    fail(`dist に出ていません: ${rel}（${hint}）`)
   }
 }
 
