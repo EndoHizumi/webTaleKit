@@ -131,6 +131,8 @@ export class Drawer {
 
     // 文字（コードポイント）ごとに出す。絵文字などのサロゲートペアを途中で割らない
     const chars = Array.from(text)
+    // このページに入るのは何文字目の手前までか（-1：まだ調べていない。ページの頭で一度だけ調べる）
+    let pageEnd = -1
     // このテキストノードに入っている最初の文字の位置（ページを送ると進む）
     let nodeStart = 0
     // クリックで「残りを一気に出す」ことになったか
@@ -152,12 +154,18 @@ export class Drawer {
         break
       }
 
+      if (paging && pageEnd < 0) pageEnd = this.findPageEnd(textNode, chars, i, element.tagName === 'RUBY')
       textNode.textContent += chars[i]
-      if (paging && this.textOverflows()) {
+      // ふつうは pageEnd で送る。textOverflows は、途中で窓の大きさや書体が変わったときの備え
+      if (paging && (i === pageEnd || this.textOverflows())) {
         // 窓に入りきらなくなった。あふれた行の頭（ルビは丸ごと）から先を次のページへ送る
         const shown = chars.slice(nodeStart, i + 1)
         const isRuby = element.tagName === 'RUBY'
-        const keep = isRuby ? 0 : Math.max(0, Math.min(this.findLineStart(textNode, shown), shown.length - 1))
+        const keep = isRuby
+          ? 0
+          : i === pageEnd
+            ? shown.length - 1
+            : Math.max(0, Math.min(this.findLineStart(textNode, shown), shown.length - 1))
         textNode.textContent = shown.slice(0, keep).join('')
         if (containerElement && keep === 0) element.remove()
         if (!this.hasPageText()) {
@@ -180,6 +188,7 @@ export class Drawer {
           // 英文の折り返しで行末に残っていた半角スペースを、ページの頭に持ち越さない（ルビの中は触らない）
           if (!isRuby) while (chars[nodeStart] === ' ' && nodeStart < chars.length - 1) nodeStart++
           i = nodeStart
+          pageEnd = -1
           // ページを送ったクリックで、次のページまで一気に出さない
           flush = false
           this.isSkip = false
@@ -228,6 +237,34 @@ export class Drawer {
     const text = range.getBoundingClientRect()
     if (!text.height) return false
     return text.bottom > box.bottom - inset * scale + 0.5
+  }
+
+  // chars の from 文字目から textNode に足していくと、何文字目の手前でページが終わるか（入りきるなら Infinity）。
+  // 1 文字ずつ見せながら測ると、禁則や英単語の折り返しで次のページへ落ちる文字が、いったん見えてから消える。
+  // 同期のまま仮に入れて測り、元に戻すので、画面には出ない
+  private findPageEnd(textNode: Text, chars: string[], from: number, isRuby: boolean): number {
+    const before = textNode.textContent || ''
+    const overflows = (end: number) => {
+      textNode.textContent = before + chars.slice(from, end).join('')
+      return this.textOverflows()
+    }
+    let result = Infinity
+    if (overflows(chars.length)) {
+      // あふれる最小の文字数を二分探索で探す
+      let fits = from
+      let over = chars.length
+      while (over - fits > 1) {
+        const mid = Math.floor((fits + over) / 2)
+        if (overflows(mid)) over = mid
+        else fits = mid
+      }
+      overflows(over)
+      const shown = [...Array.from(before), ...chars.slice(from, over)]
+      const keep = isRuby ? 0 : Math.max(0, Math.min(this.findLineStart(textNode, shown), shown.length - 1))
+      result = Math.max(from, from - Array.from(before).length + keep)
+    }
+    textNode.textContent = before
+    return result
   }
 
   // textNode の最後の文字がある行の、行頭の文字の位置（shown の何文字目か）を返す。
