@@ -56,6 +56,10 @@ export class Drawer {
   private fadeCtx!: CanvasRenderingContext2D
   isSkip: boolean = false
   readySkip: boolean = false
+  // 文字送りの途中のクリックで「残りを一気に出す」ことになったら true。
+  // 1 つの文は <br> や色・ルビの区切りごとに drawText を呼び直すので、次の区切りにも持ち越す。
+  // 窓を消す（clearText：次の文・ページ送り）か、文の中の <wait> で戻す
+  flushRest: boolean = false
 
   constructor(gameContainer: HTMLElement) {
     this.gameScreen = gameContainer
@@ -134,7 +138,7 @@ export class Drawer {
     // このテキストノードに入っている最初の文字の位置（ページを送ると進む）
     let nodeStart = 0
     // クリックで「残りを一気に出す」ことになったか
-    let flush = false
+    let flush = this.flushRest
     let i = 0
     while (i < chars.length) {
       //prettier-ignore
@@ -142,6 +146,7 @@ export class Drawer {
       // スキップボタンが押されたら、残りを待たずに表示する
       if (!flush && this.isSkip && this.readySkip) {
         flush = true
+        this.flushRest = true
         this.readySkip = false
         this.isSkip = false
       }
@@ -272,6 +277,7 @@ export class Drawer {
 
   clearText() {
     this.pageGaveUp = false
+    this.flushRest = false
     if (this.messageText) {
       this.messageText.innerHTML = ''
     }
