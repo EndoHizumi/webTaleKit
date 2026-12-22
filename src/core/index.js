@@ -496,6 +496,9 @@ export class Core {
   // 待っているあいだは isClickWaiting が true。入るときに clickWait:start、抜けるときに clickWait:end を出す
   // （文字送りが終わってクリックを待っていることを、拡張が #waitCircle の見え方を調べずに知れるように）
   async clickWait() {
+    // 待ちに入る前に押されたクリックは捨てる。前の待ちを抜けたあとも受け口は isNext を立てる形のままなので、
+    // <show transition="fade"> や <wait time> の最中のクリックが残り、次の文が出たとたんに読まずに進んでいた
+    this.isNext = false
     this.drawer.setVisibility('#waitCircle', true)
     this.isClickWaiting = true
     // page は、文の途中のページ送りの待ちなら true（文の終わりの待ちと見た目を変えたい画面のため）
