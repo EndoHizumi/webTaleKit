@@ -860,12 +860,15 @@ export class Core {
       throw new Error(`bindUi("${id}"): 挙動は関数か、${UI_ACTIONS.join('・')} のどれかで指定してください`)
     }
     this.uiBindings.set(id.replace(/^#/, ''), behavior)
+    // auto・skip に結んだボタンへ、今の状態の札（aria-pressed・is-active）をすぐ付ける（何か押すまで付かなかった）
+    this.eventBus?.emit('ui:sync')
     return this
   }
 
   /** bindUi で結んだ挙動を外す */
   unbindUi(id) {
     this.uiBindings.delete(String(id).replace(/^#/, ''))
+    this.eventBus?.emit('ui:sync')
     return this
   }
 
