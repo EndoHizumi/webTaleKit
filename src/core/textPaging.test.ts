@@ -115,6 +115,23 @@ describe('Drawer.drawText のページ送り', () => {
     expect(visible(view)).toBe('お。')
   })
 
+  test('次のページへ送る文字は、送る前のページに一度も見せない（ちらつき）', async () => {
+    const { drawer, view } = setup(5)
+    // あふれたら、手前の 1 文字も一緒に次の行へ落ちる
+    drawer.findLineStart = (_node: any, shown: string[]) => shown.length - 2
+    // 文字送りの待ち（sleep）のあいだに見えている本文を拾う
+    const seen: string[] = []
+    let turned = false
+    drawer.pageWait = jest.fn(async () => void (turned = true))
+    const timer = setInterval(() => !turned && seen.push(visible(view)), 1)
+    await drawer.drawText('あいうえおかき', 20)
+    clearInterval(timer)
+    expect(seen.length).toBeGreaterThan(0)
+    expect(seen).toContain('あいうえ')
+    expect(seen).not.toContain('あいうえお')
+    expect(visible(view)).toBe('おかき')
+  })
+
   test('英文の折り返しで、ページの頭に半角スペースを持ち越さない', async () => {
     const { drawer, view, pages } = setup(5)
     await drawer.drawText('abcde fgh', 0)
