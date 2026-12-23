@@ -289,4 +289,33 @@ describe('TriggerHandler', () => {
     expect(ids).toHaveLength(1)
     expect(ids[0]).toMatch(/^trigger_\d+$/)
   })
+
+  it('id未指定のトリガーを続けて登録しても、互いに置き換わらない', async () => {
+    const handler = new TriggerHandler()
+    const container = new FakeElement()
+    const { context, scenarioManager } = createContext(container)
+
+    // 時計は止まっている（beforeEach の useFakeTimers）ので、3 つとも同じ時刻に登録される
+    for (const name of ['A', 'B', 'C']) {
+      await handler.execute(
+        { type: 'trigger', event: 'click', rect: '(0,0,10,10)', content: [{ type: 'text', content: [name] }] },
+        context,
+      )
+    }
+
+    expect(new Set(handler.getActiveTriggerIds()).size).toBe(3)
+    expect(container.children).toHaveLength(3)
+    container.children[0].fire('click')
+    expect(scenarioManager.getScenario()[0]).toMatchObject({ content: ['A'], sub: true })
+  })
+
+  it('自動採番のidは、すでに使われているidを避ける', async () => {
+    const handler = new TriggerHandler()
+    const { context } = createContext(new FakeElement())
+
+    await handler.execute({ type: 'trigger', id: 'trigger_1', event: 'click' }, context)
+    await handler.execute({ type: 'trigger', event: 'click' }, context)
+
+    expect(handler.getActiveTriggerIds()).toEqual(['trigger_1', 'trigger_2'])
+  })
 })
