@@ -1,0 +1,53 @@
+name: Prepare X announcement
+
+# GitHub の Release を公開すると、告知文を入れた X の投稿画面へのリンクを Issue で知らせる。
+# X には自動で投稿しない。リンクを開いて、投稿ボタンは自分で押す（告知しない版は、放っておけばよい）。
+# タグの push では動かない。npm で Approve を押してから Release を公開すると、入れられる版だけを告知できる。
+on:
+  release:
+    types: [published]
+  # 出し直しや動作の確認用。公開済みの Release のタグを渡す
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '告知する Release のタグ（例：0.3.3）'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  announce:
+    # プレリリースは告知しない
+    if: ${{ github.event_name == 'workflow_dispatch' || !github.event.release.prerelease }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Open an issue with the X post link
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          TAG: ${{ inputs.tag || github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+
+          # 無いタグなら、ここで止まる
+          RELEASE_URL=$(gh api "repos/${REPO}/releases/tags/${TAG}" --jq .html_url)
+
+          TEXT=$(printf 'WebTaleKit %s をリリースしました！\n変更点はこちら\n%s\n#WebTaleKit' "${TAG#v}" "$RELEASE_URL")
+          POST_URL="https://x.com/intent/post?text=$(jq -rn --arg t "$TEXT" '$t | @uri')"
+
+          BODY=$(printf '### [X の投稿画面を開く](%s)\n\n開いた画面で、文の手直しや画像の追加ができます。投稿ボタンを押すまで、投稿されません。\n告知しない版なら、何もしなくて大丈夫です。\n\n```\n%s\n```\n' "$POST_URL" "$TEXT")
+
+          # 担当者にすると GitHub の通知が届く。未対応の Issue の一覧に残らないよう、すぐ閉じる
+          NUMBER=$(gh api "repos/${REPO}/issues" \
+            -f title="X で告知：WebTaleKit ${TAG#v}" \
+            -f body="$BODY" \
+            -f "assignees[]=${OWNER}" \
+            --jq .number)
+          gh api -X PATCH "repos/${REPO}/issues/${NUMBER}" -f state=closed -f state_reason=completed --silent
+
+          printf '%s\n' "$BODY" >> "$GITHUB_STEP_SUMMARY"
