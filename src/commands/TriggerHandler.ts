@@ -40,6 +40,8 @@ interface ActiveTrigger {
  */
 export class TriggerHandler implements CommandHandler {
   private activeTriggers = new Map<string, ActiveTrigger>()
+  /** id を省いたトリガーに振る番号 */
+  private nextAutoId = 1
 
   async execute(command: ScenarioCommand, context: ExecutionContext): Promise<void> {
     const { core, eventBus, scenarioManager } = context
@@ -48,7 +50,7 @@ export class TriggerHandler implements CommandHandler {
       throw new Error('Error: <trigger> requires an "event" attribute')
     }
 
-    const id: string = command.id || `trigger_${Date.now()}`
+    const id: string = command.id || this.createAutoId()
     // 同一idの再登録は古いトリガーを解除して置き換える
     if (this.activeTriggers.has(id)) this.remove(id)
 
@@ -126,6 +128,18 @@ export class TriggerHandler implements CommandHandler {
     })
     eventBus.emit('trigger:register', { id, event: command.event, hitArea, style })
     // ← await しない。即 return してシナリオは次の行へ進む
+  }
+
+  /**
+   * id を省いたトリガーの id を作る。
+   * 時刻から作ると、続けて書いた <trigger> が同じ id になり、後のものが前のものを置き換えてしまう
+   */
+  private createAutoId(): string {
+    let id: string
+    do {
+      id = `trigger_${this.nextAutoId++}`
+    } while (this.activeTriggers.has(id))
+    return id
   }
 
   /**

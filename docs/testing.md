@@ -38,7 +38,7 @@ npx jest --listTests                      # 対象のファイル
 | `src/commands/SaveLoadScenario.test.ts` | 2 | #250 | 選択肢の分岐の途中でセーブしても、同じ位置から続く |
 | `src/commands/SoundHandler.test.ts` | 3 | #259 | `src` の無い BGM で落ちず、前の BGM を止めて無音にする |
 | `src/commands/TextHandler.test.ts` | 3 | #289 | 話者名の <span v-pre>`{{…}}`</span> を展開する |
-| `src/commands/TriggerHandler.test.ts` | 16 | — | `<trigger>`：必須属性の検査、発火で子要素を差し込む、`once`・`cooldown`、`<untrigger>`、`rect` のホットスポット、マウスオーバーの見た目、id の自動採番 |
+| `src/commands/TriggerHandler.test.ts` | 18 | — | `<trigger>`：必須属性の検査、発火で子要素を差し込む、`once`・`cooldown`、`<untrigger>`、`rect` のホットスポット、マウスオーバーの見た目、id の自動採番（続けて書いても重ならない） |
 | `src/core/CommandRegistry.test.ts` | 16 | — | タグの登録・上書き・削除、`type` で呼び分け（無ければ `text`、大小文字を区別しない、知らないタグは例外）、組み込みタグが全部登録される、`<untrigger>`、`isTruthyAttr` |
 | `src/core/autoWait.test.ts` | 5 | #298 | オートの待ち：1.5 秒で進む、途中でオートが切れたら進めずクリック待ちへ移る（オートが戻れば進む）、スキップですぐ進む、時間を指定した待ちはそのまま |
 | `src/core/clickWait.test.ts` | 1 | #274 | クリック待ちの合図（`clickWait:start`・`clickWait:end`） |
