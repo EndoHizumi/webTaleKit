@@ -17,8 +17,8 @@
 - [Scenario Validation API](#scenario-validation-api)
 - [Current Status](#current-status)
 - [Roadmap](#roadmap)
-- [Features](#features-available-in-alpha-01x-02x)
-- [Limitations](#limitations-in-alpha-01x-02x)
+- [Features](#features-available-in-beta-03x)
+- [Limitations](#limitations-in-beta-03x)
 
 ## Overview
 
@@ -287,7 +287,7 @@ const safeScenario = result.sanitizedScenario
 
 ## Current Status
 
-webTaleKit is currently in alpha.
+webTaleKit is currently in beta (0.3.x).
 
 Development progress is shared on [@endo_hizumi](https://x.com/endo_hizumi).
 Planned features can also be checked on this [Trello board](https://trello.com/b/qYNGh7MY).
@@ -314,7 +314,7 @@ Search Hashtag: #webTalekit
 | 0.9.0 | 出島 | DEJIMA | KAG tag converter
 | 1.0.0 | 暁月 | AKATUKI | Major release
 
-## Features Available in Alpha (0.1.x-0.2.x)
+## Features Available in Beta (0.3.x)
 
 ### Text Display
 
@@ -347,6 +347,10 @@ Search Hashtag: #webTalekit
   - Selected state
 - Force skip with Ctrl key
 - Show full text with Enter key
+- On-screen buttons (auto, skip, log, hide, save, load, return to title)
+- Backlog (log screen)
+- Dialogs
+- Gamepad controls
 
 ### Scenario Control
 
@@ -363,11 +367,13 @@ Search Hashtag: #webTalekit
 
 - Save functionality
 - Load functionality
+- Save slot list
 
 ### System Settings & UI
 
 - Display HTML-based screens
 - Change resolution settings
+- Apply the game configuration file (`engineConfig.json`)
 
 ### Programming Integration
 
@@ -379,17 +385,12 @@ Search Hashtag: #webTalekit
 - TypeScript integration
 - REST API calls (display responses)
 
-## Limitations in Alpha (0.1.x-0.2.x)
+## Limitations in Beta (0.3.x)
 
 ### Build & Platform
 
 - Desktop application builds
 - Android/iOS builds
-
-### User Interface
-
-- Various screen buttons
-- Save file list retrieval
 
 ### Character Operations
 
@@ -421,7 +422,6 @@ Search Hashtag: #webTalekit
 
 ### Settings & Optimization
 
-- Game configuration file reflection
 - HTML CSS/JS inlining and minification
 
 ## License
