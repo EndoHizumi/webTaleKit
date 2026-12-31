@@ -698,13 +698,16 @@ export class Core {
       keys.forEach((key) => (before[key] = this.sceneFile[key]))
       const declarations = keys.map((key) => `let ${key} = _ctx[${JSON.stringify(key)}];`).join('\n')
       const writeBacks = keys.map((key) => `_ctx[${JSON.stringify(key)}] = ${key};`).join('\n')
-      const wrappedCode = `${declarations}\nconst _result = (function() { ${code} })();\n${writeBacks}\nreturn _result;`
+      // finally：コードが途中で throw しても、そこまでの代入を残す（#243）
+      const wrappedCode = `${declarations}\ntry {\nreturn (function() { ${code} })();\n} finally {\n${writeBacks}\n}`
       const func = new Function('_ctx', wrappedCode)
-      const result = func(this.sceneFile)
-      // このコードで代入した変数をモジュールにも戻し、関数の中で変わった値を取り込み直す
-      pushSceneVariables(binding, this.sceneFile, before)
-      pullSceneVariables(binding, this.sceneFile)
-      return result
+      try {
+        return func(this.sceneFile)
+      } finally {
+        // このコードで代入した変数をモジュールにも戻し、関数の中で変わった値を取り込み直す
+        pushSceneVariables(binding, this.sceneFile, before)
+        pullSceneVariables(binding, this.sceneFile)
+      }
     } catch (error) {
       throw new Error(`Error executing code: ${error.message}`)
     }
