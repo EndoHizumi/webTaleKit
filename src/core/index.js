@@ -549,20 +549,18 @@ export class Core {
 
   async getImageObject(line) {
     const name = line.name || line.src.split('/').pop()
-    let image
 
     // ファイルの存在確認
     if (!(await this.checkResourceExists(line.src))) {
       throw new Error(`Image file not found: ${line.src}`)
     }
 
-    // 既にインスタンスがある場合は、それを使う
-    if (Object.hasOwn(this.displayedImages, name) && this.displayedImages[name].image) {
-      image = this.displayedImages[name].image
-    } else {
-      image = await new ImageObject().setImageAsync(line.src)
+    // 同じ名前でも、立ち絵の表情などで src が変わったら前の絵や効果を引き継がない
+    const displayed = Object.hasOwn(this.displayedImages, name) ? this.displayedImages[name] : undefined
+    if (displayed?.image && displayed.src === line.src) {
+      return displayed.image
     }
-    return image
+    return new ImageObject().setImageAsync(line.src)
   }
 
   async soundHandler(line) {
