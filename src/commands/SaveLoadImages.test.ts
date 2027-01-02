@@ -28,6 +28,7 @@ import { ShowHandler } from './ShowHandler'
 import { HideHandler } from './HideHandler'
 import { ScenarioManager } from '../core/scenarioManager'
 import { ExecutionContext } from '../core/CommandRegistry'
+import { Core } from '../core/index'
 import { ImageObject } from '../resource/ImageObject'
 
 /** セーブ・ロードと <show>・<hide> に必要な分だけの Core の代わり */
@@ -49,11 +50,8 @@ async function makeGame() {
     bgm: null,
     gameContainer: { clientWidth: 1280, clientHeight: 720 },
     expandVariable: (v: any) => v,
-    getImageObject: async (line: any) => {
-      const image: any = await new ImageObject().setImageAsync(line.src)
-      image.getSize = () => ({ width: 100, height: 200 })
-      return image
-    },
+    checkResourceExists: async () => true,
+    getImageObject: Core.prototype.getImageObject,
     loadScene: jest.fn(async () => {}),
     loadScreen: jest.fn(async () => {}),
     soundHandler: jest.fn(),
@@ -183,12 +181,27 @@ describe('セーブ → ロードで画像が戻る（#321）', () => {
     expect(ctxOf(g.core.displayedImages.Guide).filter).toBe('sepia(80%) grayscale(100%)')
   })
 
-  test('画像を差し替えたら、前の画像の効果はセーブに残らない', async () => {
+  test('同じ name で src を変えると、絵が切り替わり、前の効果は絵にもセーブにも残らない（#326）', async () => {
     const g = await makeGame()
     await g.show({ src: 'chara/guide.png', name: 'Guide', sepia: '80' })
+    const before = g.core.displayedImages.Guide
+    expect(await g.core.getImageObject({ src: 'chara/guide.png', name: 'Guide' })).toBe(before.image)
     await g.show({ src: 'chara/guide_smile.png', name: 'Guide' })
+    const after = g.core.displayedImages.Guide
+    expect(srcOf(after)).toBe('chara/guide_smile.png')
+    expect(ctxOf(after).filter).toBe('none')
+    expect(srcOf(before)).toBe('chara/guide.png')
+    expect(ctxOf(before).filter).toBe('sepia(80%)')
     await g.save()
+    expect(g.saved.get('save_1').displayedImages.Guide.src).toBe('chara/guide_smile.png')
     expect(g.saved.get('save_1').displayedImages.Guide.effects).toEqual([])
+  })
+
+  test('name がなくファイル名が同じでも、フォルダが違えば絵を切り替える', async () => {
+    const g = await makeGame()
+    await g.show({ src: 'normal/guide.png' })
+    await g.show({ src: 'smile/guide.png', transition: 'fade' })
+    expect(srcOf(g.core.displayedImages['guide.png'])).toBe('smile/guide.png')
   })
 
   test('背景（<show mode="bg">）と CG に掛けた効果も戻る。CG の前の背景の効果は <hide mode="cg"> で戻る', async () => {
